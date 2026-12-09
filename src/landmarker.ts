@@ -48,7 +48,8 @@ export async function createLandmarker(): Promise<Landmarker> {
       const blink = bl !== undefined && br !== undefined ? (bl + br) / 2 : undefined;
       const m = r.facialTransformationMatrixes?.[0]?.data;
       const pitchDeg = m ? pitchFromMatrix(m) : undefined;
-      return { t, faceFound: true, ear, blink, pitchDeg };
+      const faceY = lm[1].y; // 코끝
+      return { t, faceFound: true, ear, blink, pitchDeg, faceY };
     },
   };
 }

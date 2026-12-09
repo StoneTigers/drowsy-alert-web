@@ -63,7 +63,7 @@ public/models/face_landmarker.task
   };
   ```
 - `detector`는 **순수 상태 기계**: `step(state, sample, config) → { state, events }`. DOM, 오디오, 시계 호출 금지. 시간은 `sample.t`만 쓴다. 그래야 테스트에서 가짜 시간열로 검증할 수 있다.
-- 이벤트: `SOFT_BEEP`, `ALARM_START`(reason: `eyes` | `nod` | `face`), `ALARM_STOP`, `BREAK_SUGGEST`, `FACE_LOST_NOTICE`, `FACE_BACK`. 경보는 원인이 여러 개여도 하나로 합쳐서 켜고 끈다.
+- 이벤트: `SOFT_BEEP`, `ALARM_START`(reason: `eyes` | `nod` | `face`), `ALARM_STOP`, `BREAK_SUGGEST`, `FACE_LOST_NOTICE`, `HEAD_DROP_NOTICE`, `FACE_BACK`. 경보는 원인이 여러 개여도 하나로 합쳐서 켜고 끈다.
 
 ### EAR 계산
 MediaPipe 478점 기준 눈 6점:
@@ -81,6 +81,8 @@ MediaPipe 478점 기준 눈 6점:
 - pitch는 변환 행렬에서 뽑고, `|pitchDeg - basePitch| ≥ 20`이 1초 유지되면 경보 (앞으로 숙임, 뒤로 젖혀짐 둘 다). 15도 미만으로 돌아오면 해제.
 - 얼굴이 안 보이는 동안 눈 상태는 그대로 둔다. 감긴 채 고개가 떨어져 얼굴을 놓쳐도 감김 시간은 계속 흐른다.
 - 얼굴 없음 2초 → 안내, 5초 → 경보.
+- 단, 얼굴을 놓치기 직전 1초 안에 눈 감김 / 고개 10도 이상 / 얼굴이 아래로 내려감이 있었으면 `HEAD_DROP_NOTICE`(0.5초, 작은 경보 반복, 화면 "고개가 떨어졌어요"). 큰 경보가 아니라 작은 경보로 하는 건 사람이 정한 것. 5초면 기존대로 큰 경보.
+- 얼굴 놓침 시간은 마지막으로 얼굴이 보인 프레임부터 잰다.
 - 정확한 숫자는 전부 `config.ts`. PRD 6장과 숫자가 다르면 안 된다.
 
 ## 작업 방식

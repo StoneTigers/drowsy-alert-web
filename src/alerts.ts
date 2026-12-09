@@ -29,6 +29,20 @@ export function softBeep() {
   tone(880, 0.25, 0.35);
 }
 
+let softTimer: number | null = null;
+
+/** 작은 경보 반복: 얼굴이 돌아오거나 큰 경보로 넘어갈 때까지 1.5초마다 띵 */
+export function startSoftRepeat() {
+  if (softTimer !== null) return;
+  softBeep();
+  softTimer = window.setInterval(softBeep, 1500);
+}
+
+export function stopSoftRepeat() {
+  if (softTimer !== null) clearInterval(softTimer);
+  softTimer = null;
+}
+
 export function breakChime() {
   tone(660, 0.3, 0.4, 'sine', 0);
   tone(880, 0.3, 0.4, 'sine', 0.3);
@@ -50,6 +64,7 @@ export function startAlarm() {
 }
 
 export function stopAlarm() {
+  stopSoftRepeat();
   if (alarmTimer !== null) clearInterval(alarmTimer);
   if (vibrateTimer !== null) clearInterval(vibrateTimer);
   alarmTimer = vibrateTimer = null;

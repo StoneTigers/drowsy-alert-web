@@ -28,6 +28,8 @@ export interface Config {
   slowBlink: { minMs: number; maxMs: number; windowMs: number; count: number; cooldownMs: number };
   headNod: { deltaDeg: number; releaseDeg: number; holdMs: number };
   faceLost: { noticeMs: number; alarmMs: number };
+  /** 고개가 떨어지는 징후 직후 얼굴을 놓치면 작은 경보 */
+  headDrop: { noticeMs: number; windowMs: number; pitchDeg: number; faceYRise: number; edgeY: number };
   perclosWindowMs: number;
 }
 
@@ -52,6 +54,7 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     slowBlink: { minMs: 500, maxMs: 1000, windowMs: 60_000, count: 4, cooldownMs: 120_000 },
     headNod: { deltaDeg: 20, releaseDeg: 15, holdMs: 1000 },
     faceLost: { noticeMs: 2000, alarmMs: 5000 },
+    headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 10, faceYRise: 0.06, edgeY: 0.8 },
     perclosWindowMs: 60_000,
   };
 }

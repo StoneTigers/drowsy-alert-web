@@ -51,7 +51,8 @@ button.primary { background: var(--ok); border-color: var(--ok); color: #04130a;
 
 main[data-status='caution'] { border-color: var(--caution); }
 main[data-status='caution'] .meter-fill { background: var(--caution); }
-main[data-status='noface'] { border-color: var(--caution); }
+main[data-status='noface'],
+main[data-status='headdrop'] { border-color: var(--caution); }
 main[data-status='alarm'] { animation: flash 0.45s steps(1) infinite; border-color: var(--alarm); }
 main[data-status='alarm'] .status-sub { color: var(--fg); }
 @keyframes flash { 0% { background: var(--alarm); } 50% { background: #5a0000; } }

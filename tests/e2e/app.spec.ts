@@ -96,3 +96,20 @@ test('시작 화면 스크린샷', async ({ page }) => {
   await expect(page.getByText('안전장치가 아니에요')).toBeVisible();
   await page.screenshot({ path: 'test-results/start.png', fullPage: true });
 });
+
+test('고개가 떨어지며 얼굴이 사라지면 "얼굴 없음" 대신 작은 경보(고개가 떨어졌어요)', async () => {
+  const browser = await launchWithVideo('headdrop');
+  const { page, errors } = await openApp(browser, 3000);
+  await expect.poll(async () => (await dbg(page)).phase, { timeout: 45_000 }).toBe('monitor');
+  await expect.poll(async () => (await dbg(page)).status, { timeout: 30_000, intervals: [100] }).toBe('headdrop');
+  await expect(page.getByText('고개가 떨어졌어요')).toBeVisible();
+  await page.screenshot({ path: 'test-results/monitor-headdrop.png' });
+  await expect.poll(async () => types(await dbg(page)), { timeout: 20_000 }).toContain('FACE_BACK');
+  const d = await dbg(page);
+  console.log('headdrop events:', types(d).join(' '));
+  expect(types(d)).toContain('HEAD_DROP_NOTICE');
+  expect(types(d)).not.toContain('FACE_LOST_NOTICE');
+  expect(types(d)).not.toContain('ALARM_START');
+  expect(errors).toEqual([]);
+  await browser.close();
+});

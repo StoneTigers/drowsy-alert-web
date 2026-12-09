@@ -9,6 +9,7 @@ export interface Segment {
   ear?: number;
   blink?: number;
   pitchDeg?: number;
+  faceY?: number;
   face?: boolean;
 }
 
@@ -28,6 +29,7 @@ export function timeline(segments: Segment[], intervalMs = 33, start = 1000): Sa
               ear: seg.ear ?? OPEN,
               blink: seg.blink ?? 0.05,
               pitchDeg: seg.pitchDeg ?? 0,
+              faceY: seg.faceY ?? 0.5,
             }
           : { t, faceFound: false },
       );

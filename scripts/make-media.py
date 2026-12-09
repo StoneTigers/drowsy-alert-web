@@ -37,6 +37,11 @@ def frame(img):
 
 blank = Image.new('RGB', (640, 480), (40, 40, 45))
 frames = {'open': frame(src), 'closed': frame(closed_eyes(src)), 'blank': blank}
+# 고개가 떨어지는 장면: 얼굴이 화면 아래로 점점 내려간다
+for i, dy in enumerate([40, 90, 150, 220]):
+    im = blank.copy()
+    im.paste(frames['open'], (0, dy))
+    frames[f'drop{i}'] = im
 for k, im in frames.items():
     im.save(os.path.join(MEDIA, f'_{k}.png'))
 
@@ -59,3 +64,5 @@ video('closed', [('closed', 4)])
 video('blank', [('blank', 4)])
 # 보정(눈 뜸) → 2초 감김 → 뜸 → 얼굴 사라짐 7초
 video('scenario', [('open', 8), ('closed', 2), ('open', 4), ('blank', 7), ('open', 4)])
+# 보정 → 얼굴이 아래로 내려가며(0.6초) 사라짐 4초 → 복귀
+video('headdrop', [('open', 8), ('drop0', 0.15), ('drop1', 0.15), ('drop2', 0.15), ('drop3', 0.15), ('blank', 4), ('open', 6)])

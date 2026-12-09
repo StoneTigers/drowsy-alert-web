@@ -13,6 +13,10 @@ export interface DetectorState {
   nodAlarm: boolean;
 
   lastFaceAt: number | null;
+  faceMissing: boolean;
+  lostAfterDrop: boolean; // 고개가 떨어지는 징후 직후에 얼굴을 놓쳤는지
+  dropNotice: boolean;
+  recent: { t: number; closed: boolean; pitchDelta: number; faceY?: number }[]; // 얼굴이 보인 최근 프레임
   faceNotice: boolean;
   faceAlarm: boolean;
 
@@ -32,6 +36,10 @@ export function initialState(): DetectorState {
     nodSince: null,
     nodAlarm: false,
     lastFaceAt: null,
+    faceMissing: false,
+    lostAfterDrop: false,
+    dropNotice: false,
+    recent: [],
     faceNotice: false,
     faceAlarm: false,
     alarmOn: false,
@@ -63,13 +71,24 @@ export function step(
 
   // ---- 얼굴 놓침 ----
   if (s.faceFound) {
-    if (st.faceNotice || st.faceAlarm) ev.push({ type: 'FACE_BACK', t });
+    if (st.faceNotice || st.faceAlarm || st.dropNotice) ev.push({ type: 'FACE_BACK', t });
     st.faceNotice = false;
     st.faceAlarm = false;
+    st.dropNotice = false;
+    st.faceMissing = false;
+    st.lostAfterDrop = false;
     st.lastFaceAt = t;
   } else {
+    if (!st.faceMissing) {
+      st.faceMissing = true;
+      st.lostAfterDrop = droppedBeforeLoss(st, st.lastFaceAt, cfg);
+    }
     const lost = t - st.lastFaceAt;
-    if (!st.faceNotice && lost >= cfg.faceLost.noticeMs) {
+    if (st.lostAfterDrop && !st.dropNotice && lost >= cfg.headDrop.noticeMs) {
+      st.dropNotice = true;
+      ev.push({ type: 'HEAD_DROP_NOTICE', t });
+    }
+    if (!st.faceNotice && !st.lostAfterDrop && lost >= cfg.faceLost.noticeMs) {
       st.faceNotice = true;
       ev.push({ type: 'FACE_LOST_NOTICE', t });
     }
@@ -106,7 +125,7 @@ export function step(
     const dur = t - st.closedSince;
     if (!st.softBeeped && dur >= cfg.softBeepMs) {
       st.softBeeped = true;
-      if (dur < cfg.alarmMs) ev.push({ type: 'SOFT_BEEP', t });
+      if (dur < cfg.alarmMs && !st.dropNotice) ev.push({ type: 'SOFT_BEEP', t });
     }
     if (dur >= cfg.alarmMs) st.eyeAlarm = true;
   } else if (st.eyeAlarm && st.openSince !== null && t - st.openSince >= cfg.reopenHoldMs) {
@@ -124,6 +143,17 @@ export function step(
   }
 
   // ---- 고개 숙임 (앞뒤 어느 쪽이든 크게 기울면) ----
+  if (s.faceFound) {
+    st.recent = [
+      ...st.recent.filter((r) => t - r.t <= cfg.headDrop.windowMs),
+      {
+        t,
+        closed: st.eyesClosed,
+        pitchDelta: s.pitchDeg !== undefined ? Math.abs(s.pitchDeg - cal.basePitch) : 0,
+        faceY: s.faceY,
+      },
+    ];
+  }
   if (s.faceFound && s.pitchDeg !== undefined) {
     const delta = Math.abs(s.pitchDeg - cal.basePitch);
     if (delta >= cfg.headNod.deltaDeg) {
@@ -151,8 +181,21 @@ export function step(
   return { state: st, events: ev };
 }
 
+/** 얼굴을 놓치기 직전(windowMs)에 고개가 떨어지는 징후가 있었나: 눈 감김, 고개 기울어짐, 얼굴이 아래로 내려감 */
+function droppedBeforeLoss(st: DetectorState, lastFaceAt: number, cfg: Config): boolean {
+  const d = cfg.headDrop;
+  const rs = st.recent.filter((r) => lastFaceAt - r.t <= d.windowMs);
+  if (rs.length === 0) return false;
+  if (rs.some((r) => r.closed || r.pitchDelta >= d.pitchDeg)) return true;
+  const ys = rs.map((r) => r.faceY).filter((y): y is number => y !== undefined);
+  if (ys.length === 0) return false;
+  const last = ys[ys.length - 1];
+  return last >= d.edgeY || last - Math.min(...ys) >= d.faceYRise;
+}
+
 export function statusOf(st: DetectorState, t: number, cfg: Config): Status {
   if (st.alarmOn) return 'alarm';
+  if (st.dropNotice) return 'headdrop';
   if (st.faceNotice) return 'noface';
   if (st.eyesClosed && st.closedSince !== null && t - st.closedSince >= cfg.softBeepMs) return 'caution';
   return 'normal';

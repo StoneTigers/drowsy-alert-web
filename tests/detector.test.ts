@@ -153,3 +153,43 @@ describe('민감도', () => {
     expect(types(run(half, CAL, makeConfig('normal')))).not.toContain('ALARM_START');
   });
 });
+
+describe('고개가 떨어지며 얼굴이 사라짐 → 작은 경보', () => {
+  // 기존 얼굴 놓침 판정과 같이, 시간은 마지막으로 얼굴이 보인 프레임부터 잰다
+  const lostAt = (s: { t: number; faceFound: boolean }[]) => s[s.findIndex((x) => !x.faceFound) - 1].t;
+
+  it('고개를 숙이다(각도 증가) 얼굴을 놓치면 0.5초 만에 HEAD_DROP_NOTICE, 얼굴 안내는 따로 안 띄움', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 300, pitchDeg: 8 }, { ms: 300, pitchDeg: 14 }, { ms: 3000, face: false }, { ms: 1000 }]);
+    const ev = run(s, CAL, cfg);
+    expect(types(ev)).toEqual(['HEAD_DROP_NOTICE', 'FACE_BACK']);
+    expect(ev[0].t - lostAt(s)).toBeGreaterThanOrEqual(500);
+    expect(ev[0].t - lostAt(s)).toBeLessThan(500 + 34);
+  });
+
+  it('얼굴이 화면 아래로 내려가다 사라지면 0.5초 만에 작은 경보', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 200, faceY: 0.6 }, { ms: 200, faceY: 0.7 }, { ms: 200, faceY: 0.8 }, { ms: 2000, face: false }]);
+    const ev = run(s, CAL, cfg);
+    expect(ev[0]).toMatchObject({ type: 'HEAD_DROP_NOTICE' });
+    expect(ev[0].t - lostAt(s)).toBeLessThan(500 + 34);
+  });
+
+  it('눈이 감긴 직후 얼굴을 놓쳐도 0.5초 만에 작은 경보', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 200, ear: CLOSED }, { ms: 600, face: false }]);
+    expect(types(run(s, CAL, cfg))).toEqual(['HEAD_DROP_NOTICE']);
+  });
+
+  it('숙인 채 5초 넘게 얼굴이 안 보이면 그때는 큰 경보(face)', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 400, pitchDeg: 14 }, { ms: 6000, face: false }]);
+    expect(types(run(s, CAL, cfg))).toEqual(['HEAD_DROP_NOTICE', 'ALARM_START']);
+  });
+
+  it('정면에서 갑자기 사라지면(가림 등) 기존대로 2초 안내', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 3000, face: false }]);
+    expect(types(run(s, CAL, cfg))).toEqual(['FACE_LOST_NOTICE']);
+  });
+
+  it('1초도 더 전의 숙임은 영향 없음', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 300, pitchDeg: 15 }, { ms: 1500 }, { ms: 1500, face: false }]);
+    expect(run(s, CAL, cfg)).toEqual([]);
+  });
+});

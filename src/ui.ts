@@ -15,6 +15,7 @@ const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
   normal: { icon: '🙂', text: '정상', sub: '눈을 잘 뜨고 있어요' },
   caution: { icon: '😑', text: '주의', sub: '눈이 감기고 있어요' },
   noface: { icon: '🔍', text: '얼굴이 안 보여요', sub: '카메라 각도와 조명을 확인해 주세요' },
+  headdrop: { icon: '😴', text: '고개가 떨어졌어요', sub: '고개를 들어 주세요' },
   alarm: { icon: '🚨', text: '일어나세요!', sub: '' },
 };
 

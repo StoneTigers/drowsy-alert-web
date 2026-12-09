@@ -1,4 +1,4 @@
-import { breakChime, softBeep, startAlarm, stopAlarm, testSound, unlockAudio } from './alerts';
+import { breakChime, softBeep, startAlarm, startSoftRepeat, stopAlarm, stopSoftRepeat, testSound, unlockAudio } from './alerts';
 import { CALIBRATION_MESSAGE, computeCalibration } from './calibration';
 import { startCamera, stopCamera } from './camera';
 import { makeConfig, type Config, type Sensitivity } from './config';
@@ -60,7 +60,14 @@ function handle(e: DetectorEvent) {
     case 'FACE_LOST_NOTICE':
       softBeep();
       break;
+    case 'HEAD_DROP_NOTICE':
+      startSoftRepeat();
+      break;
+    case 'FACE_BACK':
+      stopSoftRepeat();
+      break;
     case 'ALARM_START':
+      stopSoftRepeat();
       startAlarm();
       break;
     case 'ALARM_STOP':
