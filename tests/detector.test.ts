@@ -121,10 +121,18 @@ describe('고개 숙임', () => {
 });
 
 describe('얼굴 놓침', () => {
-  it('2초 → 안내, 5초 → 경보, 돌아오면 해제', () => {
-    const ev = run(timeline([{ ms: 1000 }, { ms: 6000, face: false }, { ms: 1000 }]), CAL, cfg);
+  it('2초 → 안내, 3.5초 → 경보, 돌아오면 해제', () => {
+    const s = timeline([{ ms: 1000 }, { ms: 6000, face: false }, { ms: 1000 }]);
+    const ev = run(s, CAL, cfg);
+    const lastSeen = s[s.findIndex((x) => !x.faceFound) - 1].t;
+    const start = ev.find((e) => e.type === 'ALARM_START')!;
+    expect(start.t - lastSeen).toBeGreaterThanOrEqual(3500);
+    expect(start.t - lastSeen).toBeLessThan(3500 + 34);
     expect(types(ev)).toEqual(['FACE_LOST_NOTICE', 'ALARM_START', 'FACE_BACK', 'ALARM_STOP']);
     expect(ev[1]).toMatchObject({ reason: 'face' });
+  });
+  it('3초 놓침은 안내만, 큰 경보 없음', () => {
+    expect(types(run(timeline([{ ms: 1000 }, { ms: 3000, face: false }, { ms: 1000 }]), CAL, cfg))).toEqual(['FACE_LOST_NOTICE', 'FACE_BACK']);
   });
   it('1.5초 놓침은 조용', () => {
     expect(run(timeline([{ ms: 1000 }, { ms: 1500, face: false }, { ms: 1000 }]), CAL, cfg)).toEqual([]);
@@ -159,7 +167,7 @@ describe('고개가 떨어지며 얼굴이 사라짐 → 작은 경보', () => {
   const lostAt = (s: { t: number; faceFound: boolean }[]) => s[s.findIndex((x) => !x.faceFound) - 1].t;
 
   it('고개를 숙이다(각도 증가) 얼굴을 놓치면 0.5초 만에 HEAD_DROP_NOTICE, 얼굴 안내는 따로 안 띄움', () => {
-    const s = timeline([{ ms: 2000 }, { ms: 300, pitchDeg: 8 }, { ms: 300, pitchDeg: 14 }, { ms: 3000, face: false }, { ms: 1000 }]);
+    const s = timeline([{ ms: 2000 }, { ms: 300, pitchDeg: 8 }, { ms: 300, pitchDeg: 14 }, { ms: 3000, face: false }, { ms: 1000 }]); // 3초 < 3.5초
     const ev = run(s, CAL, cfg);
     expect(types(ev)).toEqual(['HEAD_DROP_NOTICE', 'FACE_BACK']);
     expect(ev[0].t - lostAt(s)).toBeGreaterThanOrEqual(500);
@@ -178,8 +186,8 @@ describe('고개가 떨어지며 얼굴이 사라짐 → 작은 경보', () => {
     expect(types(run(s, CAL, cfg))).toEqual(['HEAD_DROP_NOTICE']);
   });
 
-  it('숙인 채 5초 넘게 얼굴이 안 보이면 그때는 큰 경보(face)', () => {
-    const s = timeline([{ ms: 2000 }, { ms: 400, pitchDeg: 14 }, { ms: 6000, face: false }]);
+  it('숙인 채 3.5초 넘게 얼굴이 안 보이면 그때는 큰 경보(face)', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 400, pitchDeg: 14 }, { ms: 4000, face: false }]);
     expect(types(run(s, CAL, cfg))).toEqual(['HEAD_DROP_NOTICE', 'ALARM_START']);
   });
 

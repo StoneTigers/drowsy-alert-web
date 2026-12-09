@@ -22,7 +22,7 @@ const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
 const ALARM_SUB: Record<AlarmReason, string> = {
   eyes: '눈이 1초 넘게 감겼어요',
   nod: '고개가 떨어졌어요',
-  face: '얼굴이 5초 넘게 안 보여요',
+  face: '얼굴이 3.5초 넘게 안 보여요',
 };
 
 let current: Status | null = null;

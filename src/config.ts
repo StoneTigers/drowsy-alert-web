@@ -53,7 +53,7 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     reopenHoldMs: 300,
     slowBlink: { minMs: 500, maxMs: 1000, windowMs: 60_000, count: 4, cooldownMs: 120_000 },
     headNod: { deltaDeg: 20, releaseDeg: 15, holdMs: 1000 },
-    faceLost: { noticeMs: 2000, alarmMs: 5000 },
+    faceLost: { noticeMs: 2000, alarmMs: 3500 },
     headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 10, faceYRise: 0.06, edgeY: 0.8 },
     perclosWindowMs: 60_000,
   };

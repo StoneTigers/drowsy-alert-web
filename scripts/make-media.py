@@ -64,5 +64,5 @@ video('closed', [('closed', 4)])
 video('blank', [('blank', 4)])
 # 보정(눈 뜸) → 2초 감김 → 뜸 → 얼굴 사라짐 7초
 video('scenario', [('open', 8), ('closed', 2), ('open', 4), ('blank', 7), ('open', 4)])
-# 보정 → 얼굴이 아래로 내려가며(0.6초) 사라짐 4초 → 복귀
-video('headdrop', [('open', 8), ('drop0', 0.15), ('drop1', 0.15), ('drop2', 0.15), ('drop3', 0.15), ('blank', 4), ('open', 6)])
+# 보정 → 얼굴이 아래로 내려가며(0.6초) 사라짐 2.5초 (큰 경보 3.5초 전) → 복귀
+video('headdrop', [('open', 8), ('drop0', 0.15), ('drop1', 0.15), ('drop2', 0.15), ('drop3', 0.15), ('blank', 2.5), ('open', 6)])
