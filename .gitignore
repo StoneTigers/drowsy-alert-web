@@ -7,3 +7,4 @@ tests/media/*.y4m
 tests/media/private
 tests/media/_*.png
 tests/media/portrait.jpg
+release
