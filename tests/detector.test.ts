@@ -201,3 +201,33 @@ describe('고개가 떨어지며 얼굴이 사라짐 → 작은 경보', () => {
     expect(run(s, CAL, cfg)).toEqual([]);
   });
 });
+
+describe('빠른 깜빡임(일부러 파르르)', () => {
+  // 빠르게 깜빡이면 카메라/모델이 눈을 끝까지 뜬 모습을 못 잡는다: 뜬 순간도 평소의 60~70%, blink 값도 높게 남음
+  const flutter = (ms: number, openEar = 0.2, openBlink = 0.6) => {
+    const segs = [];
+    for (let t = 0; t < ms; t += 200) segs.push({ ms: 100, ear: 0.07, blink: 0.85 }, { ms: 100, ear: openEar, blink: openBlink });
+    return segs;
+  };
+
+  it('3초 동안 빠르게 깜빡여도 경보 없음', () => {
+    expect(run(timeline([{ ms: 2000 }, ...flutter(3000), { ms: 2000 }]), CAL, cfg)).toEqual([]);
+  });
+  it('뜬 순간이 평소의 55%만 돼도 경보 없음', () => {
+    expect(run(timeline([{ ms: 2000 }, ...flutter(3000, 0.165), { ms: 2000 }]), CAL, cfg)).toEqual([]);
+  });
+  it('프레임 간격 66ms에서도 경보 없음', () => {
+    expect(run(timeline([{ ms: 2000 }, ...flutter(3000), { ms: 2000 }], 66), CAL, cfg)).toEqual([]);
+  });
+  it('빠른 깜빡임 뒤에 진짜로 1.5초 감으면 경보', () => {
+    const ev = run(timeline([{ ms: 2000 }, ...flutter(2000), { ms: 1500, ear: 0.07, blink: 0.85 }, { ms: 1000 }]), CAL, cfg);
+    expect(types(ev)).toContain('ALARM_START');
+  });
+  it('감긴 채 잡음(±0.02)이 있어도 감김 유지 → 경보', () => {
+    const noisy = Array.from({ length: 15 }, (_, i) => ({ ms: 100, ear: i % 2 ? 0.09 : 0.06, blink: 0.85 }));
+    expect(types(run(timeline([{ ms: 2000 }, ...noisy, { ms: 1000 }]), CAL, cfg))).toContain('ALARM_START');
+  });
+  it('반쯤 감긴 채(평소 50%) 계속 있으면 경보 (졸린 눈)', () => {
+    expect(types(run(timeline([{ ms: 2000 }, { ms: 1500, ear: 0.15, blink: 0.3 }, { ms: 1000 }]), CAL, cfg))).toContain('ALARM_START');
+  });
+});

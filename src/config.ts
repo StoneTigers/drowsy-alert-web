@@ -18,6 +18,12 @@ export interface Config {
   closeRatio: number;
   /** 뜸 복귀: EAR > openEAR × reopenRatio (히스테리시스) */
   reopenRatio: number;
+  /**
+   * 빠른 깜빡임 처리: 감김 중 EAR이 감김 최저점보다 openEAR×riseRatio 이상 올라가고
+   * openEAR×floorRatio 이상이면 "잠깐 떴다"로 보고 감김 시간을 새로 센다.
+   * (빠르게 깜빡이면 모델이 끝까지 뜬 모습을 못 잡아 reopenRatio까지 안 올라간다)
+   */
+  flicker: { riseRatio: number; floorRatio: number };
   /** blendshape eyeBlink 기준. 실제 기준은 max(이 값, 보정 평균 + blinkMargin) */
   blinkThreshold: number;
   blinkMargin: number;
@@ -45,6 +51,7 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     calibration: { durationMs: 10_000, minFaceRatio: 0.6, minSamples: 20, minOpenEAR: 0.15 },
     closeRatio: r.close,
     reopenRatio: r.reopen,
+    flicker: { riseRatio: 0.2, floorRatio: 0.5 },
     blinkThreshold: 0.5,
     blinkMargin: 0.2,
     blinkThresholdMax: 0.8,

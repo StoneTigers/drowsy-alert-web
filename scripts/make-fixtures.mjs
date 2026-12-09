@@ -60,6 +60,17 @@ const fixtures = {
     segments: [open(3000), closed(550), open(8000), closed(700), open(8000), closed(600), open(8000), closed(800), open(3000)],
     expect: { contains: ['BREAK_SUGGEST'], maxAlarmStarts: 0 },
   },
+  'rapid-blink': {
+    description: '일부러 빠르게 깜빡이기 4초 (뜬 순간도 평소의 60~70%) → 반응 없음, 그 뒤 1.5초 감김은 경보',
+    segments: [
+      open(3000),
+      ...Array.from({ length: 20 }, () => [closed(90 + rand() * 30), open(90 + rand() * 30, { ear: 0.18 + rand() * 0.02, blink: 0.55 })]).flat(),
+      open(3000),
+      closed(1500),
+      open(2000),
+    ],
+    expect: { alarmStartsAtLeast: 1, maxAlarmStarts: 1 },
+  },
   'head-nod': {
     description: '고개가 25도 떨어진 채 2초 → 경보',
     segments: [open(3000), open(2000, { pitch: 28 }), open(2000)],

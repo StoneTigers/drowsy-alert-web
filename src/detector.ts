@@ -5,6 +5,8 @@ import type { AlarmReason, Calibration, DetectorEvent, Sample, Status } from './
 export interface DetectorState {
   eyesClosed: boolean;
   closedSince: number | null;
+  closedMinEar: number; // 이번 감김 동안 가장 낮았던 EAR (빠른 깜빡임 판별용)
+  flickerPeak: number | null; // 감김 중 확 올라온 봉우리 (빠른 깜빡임 판별용)
   openSince: number | null; // 경보 중 눈을 뜬 시각 (해제 대기)
   softBeeped: boolean;
   eyeAlarm: boolean;
@@ -30,6 +32,8 @@ export function initialState(): DetectorState {
   return {
     eyesClosed: false,
     closedSince: null,
+    closedMinEar: Infinity,
+    flickerPeak: null,
     openSince: null,
     softBeeped: false,
     eyeAlarm: false,
@@ -106,13 +110,32 @@ export function step(
     if (!st.eyesClosed && closedNow) {
       st.eyesClosed = true;
       st.closedSince = t;
+      st.closedMinEar = s.ear;
+      st.flickerPeak = null;
       st.openSince = null;
       st.softBeeped = false;
       st.closures = [...st.closures, { start: t, end: null }];
+    } else if (st.eyesClosed && !openNow) {
+      // 빠른 깜빡임: 끝까지 안 떠져서 '뜸'까지는 못 가도, 최저점에서 확 올라왔다가(봉우리)
+      // 다시 확 내려가면 새 깜빡임으로 보고 감김 시간을 새로 센다.
+      // 올라온 채로 머물면(반쯤 뜬 졸린 눈) 원래 감김 시간을 계속 센다.
+      const rise = cal.openEAR * cfg.flicker.riseRatio;
+      if (s.ear - st.closedMinEar >= rise && s.ear >= cal.openEAR * cfg.flicker.floorRatio) {
+        st.flickerPeak = Math.max(st.flickerPeak ?? 0, s.ear);
+      } else if (st.flickerPeak !== null && st.flickerPeak - s.ear >= rise) {
+        st.closedSince = t;
+        st.softBeeped = false;
+        st.closedMinEar = s.ear;
+        st.flickerPeak = null;
+        st.closures = st.closures.map((c, i) => (i === st.closures.length - 1 ? { ...c, end: t } : c));
+        st.closures = [...st.closures, { start: t, end: null }];
+      }
+      st.closedMinEar = Math.min(st.closedMinEar, s.ear);
     } else if (st.eyesClosed && openNow) {
       const dur = t - (st.closedSince as number);
       st.eyesClosed = false;
       st.closedSince = null;
+      st.closedMinEar = Infinity;
       st.openSince = t;
       st.closures = st.closures.map((c, i) => (i === st.closures.length - 1 ? { ...c, end: t } : c));
       if (dur >= cfg.slowBlink.minMs && dur < cfg.slowBlink.maxMs) {

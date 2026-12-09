@@ -76,6 +76,7 @@ MediaPipe 478점 기준 눈 6점:
 - 감김 = `EAR < openEAR × closeRatio` **또는** `blink ≥ blinkThreshold` (OR, 놓치지 않기 우선)
   - `blinkThreshold = min(0.8, max(0.5, 보정 때 blink 중앙값 + 0.2))`: 평소에도 blink 값이 높게 나오는 사람(눈이 가는 사람)의 오보 방지
 - 뜸 복귀 = `EAR > openEAR × reopenRatio` 이고 `blink < blinkThreshold`
+- 빠른 깜빡임: 감김 중 EAR이 최저점보다 `openEAR × 0.2` 이상 올라(그리고 `openEAR × 0.5` 이상) 봉우리를 만든 뒤 다시 `openEAR × 0.2` 이상 내려가면 감김 시간을 새로 센다 (`config.flicker`). 올라간 채 머물면 감김 유지.
 - 감김 시작 시각을 기억하고 경과 시간으로 1단계(0.7초), 2단계(1.0초) 판정. 2단계 1.0초는 줄이거나 늘리지 말 것 (진짜 감김을 놓치지 않는 기준).
 - 감김이 끝날 때 지속시간이 0.5~1.0초면 느린 깜빡임 기록 → 최근 60초 4회 이상이면 `BREAK_SUGGEST` (쿨다운 2분).
 - pitch는 변환 행렬에서 뽑고, `|pitchDeg - basePitch| ≥ 20`이 1초 유지되면 경보 (앞으로 숙임, 뒤로 젖혀짐 둘 다). 15도 미만으로 돌아오면 해제.
