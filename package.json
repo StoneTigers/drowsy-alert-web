@@ -1,0 +1,33 @@
+{
+  "name": "drowsy-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "setup:assets": "node scripts/copy-assets.mjs",
+    "dev": "npm run setup:assets && vite",
+    "dev:phone": "npm run setup:assets && vite --host --mode https",
+    "build": "npm run setup:assets && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run --exclude tests/replay.test.ts",
+    "replay": "vitest run tests/replay.test.ts",
+    "e2e": "playwright test --trace off",
+    "check": "npm run typecheck && npm run lint && vitest run && npm run build"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "eslint": "^10.16.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,54 @@
+// MediaPipe 초기화와 프레임 → Sample 변환. 판정 로직은 넣지 않는다.
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { averageEAR, pitchFromMatrix } from './metrics';
+import type { Sample } from './types';
+
+const BASE = import.meta.env.BASE_URL;
+
+export interface Landmarker {
+  detect(video: HTMLVideoElement, t: number): Sample;
+  delegate: 'GPU' | 'CPU';
+}
+
+export async function createLandmarker(): Promise<Landmarker> {
+  const fileset = await FilesetResolver.forVisionTasks(`${BASE}wasm`);
+  const make = (delegate: 'GPU' | 'CPU') =>
+    FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: `${BASE}models/face_landmarker.task`, delegate },
+      runningMode: 'VIDEO',
+      numFaces: 1,
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
+    });
+  let fl: FaceLandmarker;
+  let delegate: 'GPU' | 'CPU' = 'GPU';
+  try {
+    fl = await make('GPU');
+  } catch (e) {
+    console.warn('GPU 초기화 실패, CPU로 전환', e);
+    delegate = 'CPU';
+    fl = await make('CPU');
+  }
+
+  let lastTs = -1;
+  return {
+    delegate,
+    detect(video, t) {
+      // detectForVideo는 timestamp가 단조 증가해야 한다
+      const ts = Math.max(Math.round(t), lastTs + 1);
+      lastTs = ts;
+      const r = fl.detectForVideo(video, ts);
+      const lm = r.faceLandmarks?.[0];
+      if (!lm || lm.length < 400) return { t, faceFound: false };
+      const ear = averageEAR(lm, video.videoWidth, video.videoHeight);
+      const cats = r.faceBlendshapes?.[0]?.categories ?? [];
+      const score = (n: string) => cats.find((c) => c.categoryName === n)?.score;
+      const bl = score('eyeBlinkLeft');
+      const br = score('eyeBlinkRight');
+      const blink = bl !== undefined && br !== undefined ? (bl + br) / 2 : undefined;
+      const m = r.facialTransformationMatrixes?.[0]?.data;
+      const pitchDeg = m ? pitchFromMatrix(m) : undefined;
+      return { t, faceFound: true, ear, blink, pitchDeg };
+    },
+  };
+}

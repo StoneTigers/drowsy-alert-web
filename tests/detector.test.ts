@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import { makeConfig } from '../src/config';
+import { initialState, perclos, run, step } from '../src/detector';
+import { CAL, CLOSED, timeline, types } from './helpers';
+
+const cfg = makeConfig();
+
+describe('눈 감김 단계별 경보', () => {
+  it('0.2초 깜빡임 → 이벤트 없음', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 200, ear: CLOSED }, { ms: 2000 }]), CAL, cfg);
+    expect(ev).toEqual([]);
+  });
+
+  it('0.6초 감김 → SOFT_BEEP 1번, 경보 없음', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 600, ear: CLOSED }, { ms: 2000 }]), CAL, cfg);
+    expect(types(ev)).toEqual(['SOFT_BEEP']);
+  });
+
+  it('1.5초 감김 → SOFT_BEEP, ALARM_START(eyes), 눈 뜨고 0.3초 뒤 ALARM_STOP', () => {
+    const s = timeline([{ ms: 2000 }, { ms: 1500, ear: CLOSED }, { ms: 2000 }]);
+    const ev = run(s, CAL, cfg);
+    expect(types(ev)).toEqual(['SOFT_BEEP', 'ALARM_START', 'ALARM_STOP']);
+    const closeStart = s.find((x) => x.ear === CLOSED)!.t;
+    const reopen = s.find((x) => x.t > closeStart && x.ear !== CLOSED)!.t;
+    const [beep, start, stop] = ev;
+    expect(beep.t - closeStart).toBeGreaterThanOrEqual(500);
+    expect(beep.t - closeStart).toBeLessThan(500 + 34);
+    expect(start.t - closeStart).toBeGreaterThanOrEqual(1000);
+    expect(start.t - closeStart).toBeLessThan(1000 + 34);
+    expect(start).toMatchObject({ reason: 'eyes' });
+    expect(stop.t - reopen).toBeGreaterThanOrEqual(300);
+    expect(stop.t - reopen).toBeLessThan(300 + 34);
+  });
+
+  it('blendshape만 감김을 알려도 감김으로 본다 (OR)', () => {
+    const ev = run(timeline([{ ms: 1000 }, { ms: 1200, ear: 0.28, blink: 0.9 }, { ms: 1000 }]), CAL, cfg);
+    expect(types(ev)).toContain('ALARM_START');
+  });
+
+  it('반쯤 뜬 상태(기준 사이)는 감김을 유지한다 (히스테리시스)', () => {
+    // 0.3*0.70=0.21 미만 감김, 0.3*0.78=0.234 초과해야 뜸
+    const ev = run(
+      timeline([{ ms: 1000 }, { ms: 300, ear: CLOSED }, { ms: 900, ear: 0.225 }, { ms: 1000 }]),
+      CAL,
+      cfg,
+    );
+    expect(types(ev)).toContain('ALARM_START');
+  });
+
+  it('경보는 눈을 뜰 때까지 계속된다', () => {
+    const ev = run(timeline([{ ms: 1000 }, { ms: 8000, ear: CLOSED }]), CAL, cfg);
+    expect(types(ev)).toEqual(['SOFT_BEEP', 'ALARM_START']);
+  });
+
+  it('감긴 채 얼굴이 사라져도 감김 시간이 계속 흐른다', () => {
+    const ev = run(timeline([{ ms: 1000 }, { ms: 300, ear: CLOSED }, { ms: 1500, face: false }]), CAL, cfg);
+    expect(ev.find((e) => e.type === 'ALARM_START')).toMatchObject({ reason: 'eyes' });
+  });
+});
+
+describe('프레임 간격에 상관없이 같은 결과', () => {
+  for (const interval of [16, 33, 66, 100, 150]) {
+    it(`${interval}ms 간격`, () => {
+      const segs = [{ ms: 2000 }, { ms: 200, ear: CLOSED }, { ms: 1000 }, { ms: 700, ear: CLOSED }, { ms: 1000 }, { ms: 1500, ear: CLOSED }, { ms: 2000 }];
+      expect(types(run(timeline(segs, interval), CAL, cfg))).toEqual([
+        'SOFT_BEEP',
+        'SOFT_BEEP',
+        'ALARM_START',
+        'ALARM_STOP',
+      ]);
+    });
+  }
+});
+
+describe('느린 깜빡임 누적', () => {
+  const slow = (n: number, gap = 10_000) =>
+    Array.from({ length: n }, () => [{ ms: 500, ear: CLOSED }, { ms: gap }]).flat();
+
+  it('60초 안에 0.5초 깜빡임 3번 → BREAK_SUGGEST', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...slow(3)]), CAL, cfg);
+    expect(types(ev)).toContain('BREAK_SUGGEST');
+  });
+  it('2번이면 아직 아님', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...slow(2)]), CAL, cfg);
+    expect(types(ev)).not.toContain('BREAK_SUGGEST');
+  });
+  it('60초보다 띄엄띄엄이면 아님', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...slow(3, 35_000)], 50), CAL, cfg);
+    expect(types(ev)).not.toContain('BREAK_SUGGEST');
+  });
+  it('2분 쿨다운 안에는 다시 안 띄운다', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...slow(8, 5000)], 50), CAL, cfg);
+    expect(types(ev).filter((x) => x === 'BREAK_SUGGEST')).toHaveLength(1);
+  });
+  it('보통 깜빡임(0.2초)은 세지 않는다', () => {
+    const fast = Array.from({ length: 20 }, () => [{ ms: 200, ear: CLOSED }, { ms: 2000 }]).flat();
+    expect(run(timeline([{ ms: 1000 }, ...fast]), CAL, cfg)).toEqual([]);
+  });
+});
+
+describe('고개 숙임', () => {
+  it('25도 숙이고 1.2초 → ALARM_START(nod), 들면 STOP', () => {
+    const ev = run(timeline([{ ms: 1000 }, { ms: 1200, pitchDeg: 25 }, { ms: 1000 }]), CAL, cfg);
+    expect(types(ev)).toEqual(['ALARM_START', 'ALARM_STOP']);
+    expect(ev[0]).toMatchObject({ reason: 'nod' });
+  });
+  it('0.6초 끄덕임은 무시', () => {
+    expect(run(timeline([{ ms: 1000 }, { ms: 600, pitchDeg: 30 }, { ms: 1000 }]), CAL, cfg)).toEqual([]);
+  });
+  it('뒤로 젖혀져도(음수) 경보', () => {
+    expect(types(run(timeline([{ ms: 1000 }, { ms: 1500, pitchDeg: -25 }]), CAL, cfg))).toEqual(['ALARM_START']);
+  });
+});
+
+describe('얼굴 놓침', () => {
+  it('2초 → 안내, 5초 → 경보, 돌아오면 해제', () => {
+    const ev = run(timeline([{ ms: 1000 }, { ms: 6000, face: false }, { ms: 1000 }]), CAL, cfg);
+    expect(types(ev)).toEqual(['FACE_LOST_NOTICE', 'ALARM_START', 'FACE_BACK', 'ALARM_STOP']);
+    expect(ev[1]).toMatchObject({ reason: 'face' });
+  });
+  it('1.5초 놓침은 조용', () => {
+    expect(run(timeline([{ ms: 1000 }, { ms: 1500, face: false }, { ms: 1000 }]), CAL, cfg)).toEqual([]);
+  });
+  it('처음부터 얼굴이 없어도 2초 뒤 안내', () => {
+    expect(types(run(timeline([{ ms: 2500, face: false }]), CAL, cfg))).toEqual(['FACE_LOST_NOTICE']);
+  });
+});
+
+describe('PERCLOS', () => {
+  it('60초 중 6초 감김 → 10%', () => {
+    let st = initialState();
+    for (const s of timeline([{ ms: 54_000 }, { ms: 6000, ear: CLOSED, blink: 0.05 }, { ms: 1 }], 50)) {
+      st = step(st, s, CAL, cfg).state;
+    }
+    const last = 1000 + 60_000;
+    expect(perclos(st, last, cfg)).toBeGreaterThan(0.09);
+    expect(perclos(st, last, cfg)).toBeLessThan(0.11);
+  });
+});
+
+describe('민감도', () => {
+  it('민감할수록 덜 감긴 눈도 감김으로 본다', () => {
+    const half = timeline([{ ms: 1000 }, { ms: 1500, ear: 0.22 }, { ms: 1000 }]); // 0.73배
+    expect(types(run(half, CAL, makeConfig('high')))).toContain('ALARM_START');
+    expect(types(run(half, CAL, makeConfig('normal')))).not.toContain('ALARM_START');
+  });
+});
