@@ -11,8 +11,12 @@ describe('눈 감김 단계별 경보', () => {
     expect(ev).toEqual([]);
   });
 
-  it('0.6초 감김 → SOFT_BEEP 1번, 경보 없음', () => {
-    const ev = run(timeline([{ ms: 2000 }, { ms: 600, ear: CLOSED }, { ms: 2000 }]), CAL, cfg);
+  it('0.6초 느린 깜빡임 → 아무 반응 없음', () => {
+    expect(run(timeline([{ ms: 2000 }, { ms: 600, ear: CLOSED }, { ms: 2000 }]), CAL, cfg)).toEqual([]);
+  });
+
+  it('0.8초 감김 → SOFT_BEEP 1번, 경보 없음', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 800, ear: CLOSED }, { ms: 2000 }]), CAL, cfg);
     expect(types(ev)).toEqual(['SOFT_BEEP']);
   });
 
@@ -23,8 +27,8 @@ describe('눈 감김 단계별 경보', () => {
     const closeStart = s.find((x) => x.ear === CLOSED)!.t;
     const reopen = s.find((x) => x.t > closeStart && x.ear !== CLOSED)!.t;
     const [beep, start, stop] = ev;
-    expect(beep.t - closeStart).toBeGreaterThanOrEqual(500);
-    expect(beep.t - closeStart).toBeLessThan(500 + 34);
+    expect(beep.t - closeStart).toBeGreaterThanOrEqual(700);
+    expect(beep.t - closeStart).toBeLessThan(700 + 34);
     expect(start.t - closeStart).toBeGreaterThanOrEqual(1000);
     expect(start.t - closeStart).toBeLessThan(1000 + 34);
     expect(start).toMatchObject({ reason: 'eyes' });
@@ -38,9 +42,9 @@ describe('눈 감김 단계별 경보', () => {
   });
 
   it('반쯤 뜬 상태(기준 사이)는 감김을 유지한다 (히스테리시스)', () => {
-    // 0.3*0.70=0.21 미만 감김, 0.3*0.78=0.234 초과해야 뜸
+    // 0.3*0.65=0.195 미만 감김, 0.3*0.74=0.222 초과해야 뜸
     const ev = run(
-      timeline([{ ms: 1000 }, { ms: 300, ear: CLOSED }, { ms: 900, ear: 0.225 }, { ms: 1000 }]),
+      timeline([{ ms: 1000 }, { ms: 300, ear: CLOSED }, { ms: 900, ear: 0.21 }, { ms: 1000 }]),
       CAL,
       cfg,
     );
@@ -61,7 +65,7 @@ describe('눈 감김 단계별 경보', () => {
 describe('프레임 간격에 상관없이 같은 결과', () => {
   for (const interval of [16, 33, 66, 100, 150]) {
     it(`${interval}ms 간격`, () => {
-      const segs = [{ ms: 2000 }, { ms: 200, ear: CLOSED }, { ms: 1000 }, { ms: 700, ear: CLOSED }, { ms: 1000 }, { ms: 1500, ear: CLOSED }, { ms: 2000 }];
+      const segs = [{ ms: 2000 }, { ms: 200, ear: CLOSED }, { ms: 1000 }, { ms: 600, ear: CLOSED }, { ms: 1000 }, { ms: 900, ear: CLOSED }, { ms: 1000 }, { ms: 1500, ear: CLOSED }, { ms: 2000 }];
       expect(types(run(timeline(segs, interval), CAL, cfg))).toEqual([
         'SOFT_BEEP',
         'SOFT_BEEP',
@@ -74,23 +78,27 @@ describe('프레임 간격에 상관없이 같은 결과', () => {
 
 describe('느린 깜빡임 누적', () => {
   const slow = (n: number, gap = 10_000) =>
-    Array.from({ length: n }, () => [{ ms: 500, ear: CLOSED }, { ms: gap }]).flat();
+    Array.from({ length: n }, () => [{ ms: 600, ear: CLOSED }, { ms: gap }]).flat();
 
-  it('60초 안에 0.5초 깜빡임 3번 → BREAK_SUGGEST', () => {
-    const ev = run(timeline([{ ms: 1000 }, ...slow(3)]), CAL, cfg);
+  it('60초 안에 0.6초 깜빡임 4번 → BREAK_SUGGEST', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...slow(4)]), CAL, cfg);
     expect(types(ev)).toContain('BREAK_SUGGEST');
   });
-  it('2번이면 아직 아님', () => {
-    const ev = run(timeline([{ ms: 1000 }, ...slow(2)]), CAL, cfg);
+  it('3번이면 아직 아님', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...slow(3)]), CAL, cfg);
     expect(types(ev)).not.toContain('BREAK_SUGGEST');
   });
   it('60초보다 띄엄띄엄이면 아님', () => {
-    const ev = run(timeline([{ ms: 1000 }, ...slow(3, 35_000)], 50), CAL, cfg);
+    const ev = run(timeline([{ ms: 1000 }, ...slow(4, 25_000)], 50), CAL, cfg);
     expect(types(ev)).not.toContain('BREAK_SUGGEST');
   });
   it('2분 쿨다운 안에는 다시 안 띄운다', () => {
     const ev = run(timeline([{ ms: 1000 }, ...slow(8, 5000)], 50), CAL, cfg);
     expect(types(ev).filter((x) => x === 'BREAK_SUGGEST')).toHaveLength(1);
+  });
+  it('0.45초 깜빡임은 느린 깜빡임으로 세지 않는다', () => {
+    const ev = run(timeline([{ ms: 1000 }, ...Array.from({ length: 6 }, () => [{ ms: 450, ear: CLOSED }, { ms: 5000 }]).flat()]), CAL, cfg);
+    expect(ev).toEqual([]);
   });
   it('보통 깜빡임(0.2초)은 세지 않는다', () => {
     const fast = Array.from({ length: 20 }, () => [{ ms: 200, ear: CLOSED }, { ms: 2000 }]).flat();

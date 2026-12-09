@@ -56,7 +56,7 @@ const fixtures = {
     expect: { alarmStartsAtLeast: 3, contains: ['SOFT_BEEP', 'ALARM_START', 'ALARM_STOP'] },
   },
   'slow-blinks': {
-    description: '0.5~0.8초 느린 깜빡임이 1분 안에 4번 → 휴식 권고',
+    description: "0.55~0.8초 느린 깜빡임이 1분 안에 4번 → 휴식 권고",
     segments: [open(3000), closed(550), open(8000), closed(700), open(8000), closed(600), open(8000), closed(800), open(3000)],
     expect: { contains: ['BREAK_SUGGEST'], maxAlarmStarts: 0 },
   },

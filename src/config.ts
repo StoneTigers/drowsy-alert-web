@@ -33,8 +33,8 @@ export interface Config {
 
 const RATIOS: Record<Sensitivity, { close: number; reopen: number }> = {
   high: { close: 0.75, reopen: 0.82 },
-  normal: { close: 0.7, reopen: 0.78 },
-  low: { close: 0.62, reopen: 0.72 },
+  normal: { close: 0.65, reopen: 0.74 },
+  low: { close: 0.58, reopen: 0.68 },
 };
 
 export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
@@ -46,10 +46,10 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     blinkThreshold: 0.5,
     blinkMargin: 0.2,
     blinkThresholdMax: 0.8,
-    softBeepMs: 500,
+    softBeepMs: 700,
     alarmMs: 1000,
     reopenHoldMs: 300,
-    slowBlink: { minMs: 400, maxMs: 1000, windowMs: 60_000, count: 3, cooldownMs: 120_000 },
+    slowBlink: { minMs: 500, maxMs: 1000, windowMs: 60_000, count: 4, cooldownMs: 120_000 },
     headNod: { deltaDeg: 20, releaseDeg: 15, holdMs: 1000 },
     faceLost: { noticeMs: 2000, alarmMs: 5000 },
     perclosWindowMs: 60_000,
