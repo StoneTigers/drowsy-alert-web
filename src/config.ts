@@ -23,7 +23,7 @@ export interface Config {
    * openEAR×floorRatio 이상이면 "잠깐 떴다"로 보고 감김 시간을 새로 센다.
    * (빠르게 깜빡이면 모델이 끝까지 뜬 모습을 못 잡아 reopenRatio까지 안 올라간다)
    */
-  flicker: { riseRatio: number; floorRatio: number };
+  flicker: { riseRatio: number; floorRatio: number; quickMs: number };
   /** blendshape eyeBlink 기준. 실제 기준은 max(이 값, 보정 평균 + blinkMargin) */
   blinkThreshold: number;
   blinkMargin: number;
@@ -36,6 +36,12 @@ export interface Config {
   faceLost: { noticeMs: number; alarmMs: number };
   /** 고개가 떨어지는 징후 직후 얼굴을 놓치면 작은 경보 */
   headDrop: { noticeMs: number; windowMs: number; pitchDeg: number; faceYRise: number; edgeY: number };
+  /** 한쪽 눈만 감김: 더 감긴 쪽 EAR < openEAR × closeRatio 이면 감김, > openEAR × reopenRatio 이어야 뜸 */
+  oneEye: { closeRatio: number; reopenRatio: number };
+  /** 반쯤 감긴 눈이 오래 유지되면 작은 안내 (큰 경보 아님) */
+  halfClosed: { ratio: number; recoverRatio: number; recoverMs: number; holdMs: number; repeatMs: number };
+  /** 고개 각도가 보정값에서 크게 벗어난 채 오래 가면 카메라 각도가 바뀐 것으로 보고 재보정 권유 */
+  recalSuggestMs: number;
   perclosWindowMs: number;
 }
 
@@ -51,7 +57,7 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     calibration: { durationMs: 10_000, minFaceRatio: 0.6, minSamples: 20, minOpenEAR: 0.15 },
     closeRatio: r.close,
     reopenRatio: r.reopen,
-    flicker: { riseRatio: 0.2, floorRatio: 0.5 },
+    flicker: { riseRatio: 0.2, floorRatio: 0.5, quickMs: 300 },
     blinkThreshold: 0.5,
     blinkMargin: 0.2,
     blinkThresholdMax: 0.8,
@@ -62,6 +68,9 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     headNod: { deltaDeg: 20, releaseDeg: 15, holdMs: 1000 },
     faceLost: { noticeMs: 2000, alarmMs: 3500 },
     headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 10, faceYRise: 0.06, edgeY: 0.8 },
+    oneEye: { closeRatio: 0.5, reopenRatio: 0.6 },
+    halfClosed: { ratio: 0.8, recoverRatio: 0.88, recoverMs: 500, holdMs: 4000, repeatMs: 6000 },
+    recalSuggestMs: 10_000,
     perclosWindowMs: 60_000,
   };
 }

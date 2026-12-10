@@ -6,7 +6,7 @@ import * as debug from './debug';
 import { initialState, perclos, statusOf, step, type DetectorState } from './detector';
 import { createLandmarker, type Landmarker } from './landmarker';
 import type { Calibration, DetectorEvent, Sample } from './types';
-import { $, setCalibProgress, setMeter, setStatus, showBreakCard, showError, showScreen } from './ui';
+import { $, setCalibProgress, setMeter, setStatus, showBreakCard, showError, showRecalCard, showScreen } from './ui';
 import { keepScreenOn, releaseScreen } from './wakelock';
 
 type Phase = 'start' | 'loading' | 'calib' | 'monitor' | 'paused';
@@ -37,6 +37,7 @@ function setPhase(p: Phase) {
 function beginCalibration(msg = '정면을 보고 평소처럼 눈을 뜨고 계세요.') {
   stopAlarm();
   showBreakCard(false);
+  showRecalCard(false);
   calibSamples = [];
   calibStart = performance.now();
   setPhase('calib');
@@ -58,6 +59,7 @@ function handle(e: DetectorEvent) {
   switch (e.type) {
     case 'SOFT_BEEP':
     case 'FACE_LOST_NOTICE':
+    case 'HALF_CLOSED_NOTICE':
       softBeep();
       break;
     case 'HEAD_DROP_NOTICE':
@@ -72,6 +74,9 @@ function handle(e: DetectorEvent) {
       break;
     case 'ALARM_STOP':
       stopAlarm();
+      break;
+    case 'RECAL_SUGGEST':
+      showRecalCard(true);
       break;
     case 'BREAK_SUGGEST':
       breakChime();
@@ -179,6 +184,8 @@ function stop() {
 $('btn-start').addEventListener('click', start);
 $('btn-stop').addEventListener('click', stop);
 $('btn-recal').addEventListener('click', () => beginCalibration());
+$('btn-recal-yes').addEventListener('click', () => beginCalibration());
+$('btn-recal-no').addEventListener('click', () => showRecalCard(false));
 $('btn-break-ok').addEventListener('click', () => showBreakCard(false));
 $('btn-sound').addEventListener('click', async () => {
   await unlockAudio();
