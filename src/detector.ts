@@ -7,12 +7,20 @@ export interface DetectorState {
   closedSince: number | null;
   closedMinEar: number; // 이번 감김 동안 가장 낮았던 EAR (빠른 깜빡임 판별용)
   flickerPeak: number | null; // 감김 중 확 올라온 봉우리 (빠른 깜빡임 판별용)
+  flickerPeakAt: number; // 그 봉우리가 처음 생긴 시각
   openSince: number | null; // 경보 중 눈을 뜬 시각 (해제 대기)
   softBeeped: boolean;
   eyeAlarm: boolean;
 
   nodSince: number | null;
   nodAlarm: boolean;
+  recalSuggested: boolean; // 이번 고개 이탈 동안 재보정 권유를 이미 했는지
+
+  droopyMs: number; // 눈이 '반쯤 감김' 구간(감김 기준 위, 평소의 halfClosed.ratio 아래)에 머문 누적 시간
+  droopyLastT: number | null;
+  droopyRecoverSince: number | null; // 눈이 충분히 떠진 상태가 이어진 시작 시각
+  droopyNotice: boolean;
+  droopyNextAt: number | null;
 
   lastFaceAt: number | null;
   faceMissing: boolean;
@@ -34,11 +42,18 @@ export function initialState(): DetectorState {
     closedSince: null,
     closedMinEar: Infinity,
     flickerPeak: null,
+    flickerPeakAt: 0,
     openSince: null,
     softBeeped: false,
     eyeAlarm: false,
     nodSince: null,
     nodAlarm: false,
+    recalSuggested: false,
+    droopyMs: 0,
+    droopyLastT: null,
+    droopyRecoverSince: null,
+    droopyNotice: false,
+    droopyNextAt: null,
     lastFaceAt: null,
     faceMissing: false,
     lostAfterDrop: false,
@@ -104,8 +119,11 @@ export function step(
   if (s.faceFound && s.ear !== undefined) {
     const blinkTh = effectiveBlinkThreshold(cal, cfg);
     const blink = s.blink ?? 0;
-    const closedNow = s.ear < cal.openEAR * cfg.closeRatio || blink >= blinkTh;
-    const openNow = s.ear > cal.openEAR * cfg.reopenRatio && blink < blinkTh;
+    // 한쪽 눈만 감겨도 감김으로 본다 (두 눈 평균에 묻히지 않게). earMin이 없으면 평균만 쓴다.
+    const oneEyeClosed = s.earMin !== undefined && s.earMin < cal.openEAR * cfg.oneEye.closeRatio;
+    const oneEyeOpen = s.earMin === undefined || s.earMin > cal.openEAR * cfg.oneEye.reopenRatio;
+    const closedNow = s.ear < cal.openEAR * cfg.closeRatio || blink >= blinkTh || oneEyeClosed;
+    const openNow = s.ear > cal.openEAR * cfg.reopenRatio && blink < blinkTh && oneEyeOpen;
 
     if (!st.eyesClosed && closedNow) {
       st.eyesClosed = true;
@@ -120,15 +138,26 @@ export function step(
       // 다시 확 내려가면 새 깜빡임으로 보고 감김 시간을 새로 센다.
       // 올라온 채로 머물면(반쯤 뜬 졸린 눈) 원래 감김 시간을 계속 센다.
       const rise = cal.openEAR * cfg.flicker.riseRatio;
+      // 봉우리는 눈이 감김 기준 위까지 올라왔을 때만 인정한다. 감김 기준 아래의 반쯤 뜸(눈꺼풀 파르르)은 계속 감김.
       if (s.ear - st.closedMinEar >= rise && s.ear >= cal.openEAR * cfg.flicker.floorRatio) {
+        if (st.flickerPeak === null) st.flickerPeakAt = t;
         st.flickerPeak = Math.max(st.flickerPeak ?? 0, s.ear);
       } else if (st.flickerPeak !== null && st.flickerPeak - s.ear >= rise) {
+        // 봉우리가 감김 기준 아래(반쯤 뜸)이고 그 앞의 감김이 길었다면 빠른 깜빡임이 아니라 눈꺼풀 파르르(졸음)다:
+        // 감김 시간을 새로 세지 않고 계속 센다. (눈이 감김 기준 위로 올라온 봉우리, 또는 짧은 감김 뒤 봉우리는 기존대로 새 깜빡임)
+        const lowPeak = st.flickerPeak < cal.openEAR * cfg.closeRatio;
+        const longClosedBefore = st.flickerPeakAt - (st.closedSince as number) >= cfg.flicker.quickMs;
+        if (lowPeak && longClosedBefore) {
+          st.flickerPeak = null;
+          st.closedMinEar = Math.min(st.closedMinEar, s.ear);
+        } else {
         st.closedSince = t;
         st.softBeeped = false;
         st.closedMinEar = s.ear;
         st.flickerPeak = null;
         st.closures = st.closures.map((c, i) => (i === st.closures.length - 1 ? { ...c, end: t } : c));
         st.closures = [...st.closures, { start: t, end: null }];
+        }
       }
       st.closedMinEar = Math.min(st.closedMinEar, s.ear);
     } else if (st.eyesClosed && openNow) {
@@ -182,10 +211,44 @@ export function step(
     if (delta >= cfg.headNod.deltaDeg) {
       if (st.nodSince === null) st.nodSince = t;
       if (t - st.nodSince >= cfg.headNod.holdMs) st.nodAlarm = true;
+      if (!st.recalSuggested && t - st.nodSince >= cfg.recalSuggestMs) {
+        st.recalSuggested = true;
+        ev.push({ type: 'RECAL_SUGGEST', t });
+      }
     } else if (delta < cfg.headNod.releaseDeg) {
       st.nodSince = null;
       st.nodAlarm = false;
+      st.recalSuggested = false;
     }
+  }
+
+  // ---- 반쯤 감긴 눈이 오래 유지 (감김 기준엔 못 미치지만 평소보다 확실히 좁음) ----
+  // '반쯤 감김' 구간에 머문 시간만 누적한다. 완전히 감긴 프레임은 감김 판정이 따로 맡으므로 세지도 지우지도 않는다
+  // (빠르게 깜빡이는 동안 쌓이지 않게). 눈이 평소의 recoverRatio 이상으로 recoverMs 동안 떠지면 처음부터.
+  if (s.faceFound && s.ear !== undefined) {
+    const h = cfg.halfClosed;
+    const dt = st.droopyLastT === null ? 0 : Math.min(t - st.droopyLastT, 500);
+    st.droopyLastT = t;
+    if (s.ear >= cal.openEAR * h.recoverRatio) {
+      st.droopyRecoverSince ??= t;
+      if (t - st.droopyRecoverSince >= h.recoverMs) {
+        st.droopyMs = 0;
+        st.droopyNotice = false;
+        st.droopyNextAt = null;
+      }
+    } else {
+      st.droopyRecoverSince = null;
+      if (s.ear < cal.openEAR * h.ratio && s.ear >= cal.openEAR * cfg.closeRatio) st.droopyMs += dt;
+    }
+    if (st.droopyMs >= h.holdMs && !st.eyeAlarm) {
+      if (st.droopyNextAt === null || t >= st.droopyNextAt) {
+        ev.push({ type: 'HALF_CLOSED_NOTICE', t });
+        st.droopyNextAt = t + h.repeatMs;
+      }
+      st.droopyNotice = true;
+    }
+  } else if (!s.faceFound) {
+    st.droopyLastT = null;
   }
 
   // ---- 경보 합치기 ----
@@ -221,6 +284,7 @@ export function statusOf(st: DetectorState, t: number, cfg: Config): Status {
   if (st.dropNotice) return 'headdrop';
   if (st.faceNotice) return 'noface';
   if (st.eyesClosed && st.closedSince !== null && t - st.closedSince >= cfg.softBeepMs) return 'caution';
+  if (st.droopyNotice) return 'halfclosed';
   return 'normal';
 }
 

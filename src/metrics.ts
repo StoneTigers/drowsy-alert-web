@@ -26,6 +26,11 @@ export function eyeAspectRatio(
   return (dist(p2, p6, w, h) + dist(p3, p5, w, h)) / (2 * horiz);
 }
 
+/** 두 눈 중 더 감긴 쪽 */
+export function minEAR(lm: readonly Point[], w: number, h: number): number {
+  return Math.min(eyeAspectRatio(lm, RIGHT_EYE, w, h), eyeAspectRatio(lm, LEFT_EYE, w, h));
+}
+
 export function averageEAR(lm: readonly Point[], w: number, h: number): number {
   return (eyeAspectRatio(lm, RIGHT_EYE, w, h) + eyeAspectRatio(lm, LEFT_EYE, w, h)) / 2;
 }

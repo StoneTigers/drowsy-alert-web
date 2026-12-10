@@ -7,6 +7,7 @@ export const CLOSED = 0.1;
 export interface Segment {
   ms: number;
   ear?: number;
+  earMin?: number;
   blink?: number;
   pitchDeg?: number;
   faceY?: number;
@@ -27,6 +28,7 @@ export function timeline(segments: Segment[], intervalMs = 33, start = 1000): Sa
               t,
               faceFound: true,
               ear: seg.ear ?? OPEN,
+              ...(seg.earMin !== undefined ? { earMin: seg.earMin } : {}),
               blink: seg.blink ?? 0.05,
               pitchDeg: seg.pitchDeg ?? 0,
               faceY: seg.faceY ?? 0.5,

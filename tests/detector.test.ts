@@ -231,3 +231,53 @@ describe('빠른 깜빡임(일부러 파르르)', () => {
     expect(types(run(timeline([{ ms: 2000 }, { ms: 1500, ear: 0.15, blink: 0.3 }, { ms: 1000 }]), CAL, cfg))).toContain('ALARM_START');
   });
 });
+
+describe('놓침 보완 (실험에서 찾은 빈틈)', () => {
+  it('눈꺼풀 파르르: 감김 0.4초 + 감김 기준 아래로 반쯤 뜸 0.25초 반복 → 경보', () => {
+    const segs = [{ ms: 2000 }];
+    for (let i = 0; i < 12; i++) segs.push({ ms: 400, ear: 0.08 } as never, { ms: 250, ear: 0.15 } as never);
+    segs.push({ ms: 2000 });
+    expect(types(run(timeline(segs), CAL, cfg))).toContain('ALARM_START');
+  });
+
+  it('보통 깜빡임 + 눈 확 뜸 봉우리 후 다시 감김은 새 깜빡임으로 센다 (기존 동작 유지)', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 600, ear: CLOSED }, { ms: 100, ear: 0.2 }, { ms: 600, ear: CLOSED }, { ms: 2000 }]), CAL, cfg);
+    expect(types(ev)).not.toContain('ALARM_START');
+  });
+
+  it('한쪽 눈만 감김(평균은 기준 위, 더 감긴 쪽은 아주 낮음) 1.5초 → 경보', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 1500, ear: 0.21, earMin: 0.1 }, { ms: 2000 }]), CAL, cfg);
+    expect(types(ev)).toEqual(['SOFT_BEEP', 'ALARM_START', 'ALARM_STOP']);
+  });
+
+  it('두 눈 약간 차이(자연스러운 좌우 차) → 반응 없음', () => {
+    expect(run(timeline([{ ms: 8000, ear: 0.3, earMin: 0.26 }]), CAL, cfg)).toEqual([]);
+  });
+
+  it('반쯤 감긴 눈(평소의 70%)이 4초 유지 → HALF_CLOSED_NOTICE, 큰 경보는 아님', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 6000, ear: 0.21 }, { ms: 2000 }]), CAL, cfg);
+    expect(types(ev)).toContain('HALF_CLOSED_NOTICE');
+    expect(types(ev)).not.toContain('ALARM_START');
+  });
+
+  it('반쯤 감김 3초만 → 안내 없음', () => {
+    expect(types(run(timeline([{ ms: 2000 }, { ms: 3000, ear: 0.21 }, { ms: 2000 }]), CAL, cfg))).not.toContain('HALF_CLOSED_NOTICE');
+  });
+
+  it('깜빡임이 잦아도(0.3초 감김 + 1초 뜸 반복) 반쯤 감김 안내 없음', () => {
+    const segs = [{ ms: 1000 }];
+    for (let i = 0; i < 10; i++) segs.push({ ms: 300, ear: CLOSED } as never, { ms: 1000 } as never);
+    expect(types(run(timeline(segs), CAL, cfg))).not.toContain('HALF_CLOSED_NOTICE');
+  });
+
+  it('고개 각도가 바뀐 채 10초 지속(거치대 처짐) → RECAL_SUGGEST, 경보는 계속', () => {
+    const ev = run(timeline([{ ms: 2000 }, { ms: 12000, pitchDeg: 25 }]), CAL, cfg);
+    expect(types(ev)).toContain('RECAL_SUGGEST');
+    expect(types(ev)).toContain('ALARM_START');
+    expect(types(ev)).not.toContain('ALARM_STOP');
+  });
+
+  it('고개 숙임 3초 → 재보정 권유 없음', () => {
+    expect(types(run(timeline([{ ms: 2000 }, { ms: 3000, pitchDeg: 25 }, { ms: 2000 }]), CAL, cfg))).not.toContain('RECAL_SUGGEST');
+  });
+});

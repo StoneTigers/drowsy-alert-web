@@ -20,6 +20,7 @@ function build(segments, { jitter = true } = {}) {
           t: Math.round(t),
           faceFound: true,
           ear: +(seg.ear + noise(0.015)).toFixed(4),
+          earMin: +((seg.earMin ?? seg.ear * 0.92) + noise(0.015)).toFixed(4), // 한쪽 눈이 조금 더 좁은 평소 좌우 차이
           blink: +Math.min(1, Math.max(0, seg.blink + noise(0.04))).toFixed(4),
           pitchDeg: +((seg.pitch ?? 3) + noise(1.5)).toFixed(2),
         });
@@ -80,6 +81,37 @@ const fixtures = {
     description: '얼굴 6초 사라짐 → 안내 후 경보, 돌아오면 해제',
     segments: [open(3000), { ms: 6000, face: false }, open(2000)],
     expect: { contains: ['FACE_LOST_NOTICE', 'ALARM_START', 'FACE_BACK', 'ALARM_STOP'] },
+  },
+  // ---- 실험(2026-12)에서 찾은 놓침 케이스 ----
+  'eyelid-flutter': {
+    description: '졸린 눈꺼풀 파르르: 0.4초 감김 + 0.25초 반쯤 뜸 반복 8초 → 경보 (예전엔 시간이 계속 새로 세어져 경보 0)',
+    segments: [open(3000), ...Array.from({ length: 12 }, () => [{ ms: 400, ear: 0.07, blink: 0.45 }, { ms: 250, ear: 0.16, blink: 0.4 }]).flat(), open(2000)],
+    expect: { alarmStartsAtLeast: 1, contains: ['ALARM_START'] },
+  },
+  'one-eye-closed': {
+    description: '한쪽 눈만 3초 감음(평균은 기준 위, 더 감긴 눈은 아주 낮음) → 경보',
+    segments: [open(3000), { ms: 3000, ear: 0.21, earMin: 0.09, blink: 0.4 }, open(2000)],
+    expect: { alarmStartsAtLeast: 1, contains: ['ALARM_START'] },
+  },
+  'half-closed-8s': {
+    description: '반쯤 감긴 졸린 눈(평소의 72%)이 8초 유지 → 작은 안내(HALF_CLOSED_NOTICE), 큰 경보 없음',
+    segments: [open(3000), { ms: 8000, ear: 0.21, blink: 0.35 }, open(2000)],
+    expect: { contains: ['HALF_CLOSED_NOTICE'], maxAlarmStarts: 0 },
+  },
+  'mount-slipped': {
+    description: '폰 거치대가 처져 고개 각도가 25도 바뀐 채 14초 → 경보 + 재보정 권유',
+    segments: [open(3000), open(14000, { pitch: 28 })],
+    expect: { contains: ['ALARM_START', 'RECAL_SUGGEST'] },
+  },
+  'short-close-repeat': {
+    description: '0.9초 감김 + 0.5초 뜸 반복(큰 경보 없음이 현재 규칙. 작은 삑과 휴식 권고만). 놓침 기록용',
+    segments: [open(3000), ...Array.from({ length: 12 }, () => [closed(900), open(500)]).flat(), open(2000)],
+    expect: { contains: ['SOFT_BEEP', 'BREAK_SUGGEST'], maxAlarmStarts: 0 },
+  },
+  'sunny-squint-3s': {
+    description: '가볍게 햇빛 찡그림(평소의 76%) 3초 → 아무 반응 없음 (오보 방지)',
+    segments: [open(3000), { ms: 3000, ear: 0.22, blink: 0.35 }, open(3000)],
+    expect: { maxAlarmStarts: 0, notContains: ['HALF_CLOSED_NOTICE', 'SOFT_BEEP'] },
   },
 };
 

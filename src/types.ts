@@ -3,6 +3,7 @@ export interface Sample {
   t: number; // ms (performance.now())
   faceFound: boolean;
   ear?: number; // 양쪽 눈 평균 EAR
+  earMin?: number; // 두 눈 중 더 감긴 쪽 EAR (한쪽 눈만 감아도 잡기 위해)
   blink?: number; // eyeBlinkLeft/Right 평균 (0~1)
   pitchDeg?: number; // 고개 앞뒤 각도 (숙일수록 +)
   faceY?: number; // 얼굴(코끝) 세로 위치, 0=화면 위 1=화면 아래
@@ -23,6 +24,8 @@ export type DetectorEvent =
   | { type: 'BREAK_SUGGEST'; t: number; slowBlinks: number }
   | { type: 'FACE_LOST_NOTICE'; t: number }
   | { type: 'HEAD_DROP_NOTICE'; t: number }
+  | { type: 'HALF_CLOSED_NOTICE'; t: number }
+  | { type: 'RECAL_SUGGEST'; t: number }
   | { type: 'FACE_BACK'; t: number };
 
-export type Status = 'normal' | 'caution' | 'alarm' | 'noface' | 'headdrop';
+export type Status = 'normal' | 'halfclosed' | 'caution' | 'alarm' | 'noface' | 'headdrop';

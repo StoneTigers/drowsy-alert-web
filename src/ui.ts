@@ -13,6 +13,7 @@ export function showScreen(s: Screen) {
 
 const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
   normal: { icon: '🙂', text: '정상', sub: '눈을 잘 뜨고 있어요' },
+  halfclosed: { icon: '😪', text: '눈이 반쯤 감겨 있어요', sub: '졸리면 안전한 곳에서 쉬어 가세요' },
   caution: { icon: '😑', text: '주의', sub: '눈이 감기고 있어요' },
   noface: { icon: '🔍', text: '얼굴이 안 보여요', sub: '카메라 각도와 조명을 확인해 주세요' },
   headdrop: { icon: '😴', text: '고개가 떨어졌어요', sub: '고개를 들어 주세요' },
@@ -54,6 +55,10 @@ export function setCalibProgress(elapsed: number, total: number, msg?: string) {
 
 export function showBreakCard(show: boolean) {
   $('break-card').hidden = !show;
+}
+
+export function showRecalCard(show: boolean) {
+  $('recal-card').hidden = !show;
 }
 
 export function showError(msg: string | null) {
