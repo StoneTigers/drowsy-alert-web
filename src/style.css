@@ -76,3 +76,5 @@ main[data-status='alarm'] .status-sub { color: var(--fg); }
 
 .tilt { margin-top: 8px; font-size: 0.9rem; opacity: 0.75; text-align: center; }
 main[data-status='nod'] .tilt { opacity: 1; color: var(--caution); font-weight: 600; }
+
+.version { margin-top: 16px; font-size: 0.75rem; opacity: 0.5; text-align: center; }

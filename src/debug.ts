@@ -55,7 +55,7 @@ export function render(extra: Record<string, string | number>) {
   const s = info.last;
   const lines = [
     `phase ${info.phase}  status ${info.status}  fps ${info.fps}  ${info.delegate}`,
-    `EAR ${s?.ear?.toFixed(3) ?? '-'}  blink ${s?.blink?.toFixed(2) ?? '-'}  pitch ${s?.pitchDeg?.toFixed(1) ?? '-'}`,
+    `EAR ${s?.ear?.toFixed(3) ?? '-'}  blink ${s?.blink?.toFixed(2) ?? '-'}  down ${s?.lookDown?.toFixed(2) ?? '-'}  pitch ${s?.pitchDeg?.toFixed(1) ?? '-'}`,
     ...Object.entries(extra).map(([k, v]) => `${k} ${v}`),
     `events: ${info.events.slice(-4).map((e) => e.type).join(', ')}`,
   ];

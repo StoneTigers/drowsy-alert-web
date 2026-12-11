@@ -11,6 +11,11 @@ export interface DetectorState {
   openSince: number | null; // 경보 중 눈을 뜬 시각 (해제 대기)
   softBeeped: boolean;
   eyeAlarm: boolean;
+  closedGlance: boolean; // 이번 감김이 '시선 아래 + 반쯤만 감김'인지 (계기판 보기)
+  longCloses: number[]; // softBeepMs를 넘긴 감김이 시작된 시각들 (반복 감김 판정)
+  repeatAlarm: boolean;
+  lastEyeSignalAt: number | null; // 깜빡임처럼 눈 신호가 마지막으로 변한 시각 (선글라스 판정)
+  eyesUnreadable: boolean;
 
   nodSince: number | null;
   nodAlarm: boolean;
@@ -50,6 +55,11 @@ export function initialState(): DetectorState {
     openSince: null,
     softBeeped: false,
     eyeAlarm: false,
+    closedGlance: false,
+    longCloses: [],
+    repeatAlarm: false,
+    lastEyeSignalAt: null,
+    eyesUnreadable: false,
     nodSince: null,
     nodAlarm: false,
     tiltSince: null,
@@ -91,6 +101,7 @@ export function step(
     ...prev,
     slowBlinks: prev.slowBlinks,
     nodBlips: prev.nodBlips,
+    longCloses: prev.longCloses,
     closures: prev.closures,
   };
   const ev: DetectorEvent[] = [];
@@ -134,7 +145,13 @@ export function step(
     const closedNow = s.ear < cal.openEAR * cfg.closeRatio || blink >= blinkTh || oneEyeClosed;
     const openNow = s.ear > cal.openEAR * cfg.reopenRatio && blink < blinkTh && oneEyeOpen;
 
+    const glanceNow =
+      s.lookDown !== undefined &&
+      s.lookDown >= cfg.glance.lookDown &&
+      s.ear >= cal.openEAR * cfg.glance.minEarRatio &&
+      (s.earMin === undefined || s.earMin >= cal.openEAR * cfg.glance.minEarRatio);
     if (!st.eyesClosed && closedNow) {
+      st.closedGlance = glanceNow;
       st.eyesClosed = true;
       st.closedSince = t;
       st.closedMinEar = s.ear;
@@ -143,6 +160,8 @@ export function step(
       st.softBeeped = false;
       st.closures = [...st.closures, { start: t, end: null }];
     } else if (st.eyesClosed && !openNow) {
+      // 한 번이라도 완전히 감기거나 시선이 아래가 아니면 '내리깔기'가 아니다 (원래 1초 기준으로)
+      if (!glanceNow) st.closedGlance = false;
       // 빠른 깜빡임: 끝까지 안 떠져서 '뜸'까지는 못 가도, 최저점에서 확 올라왔다가(봉우리)
       // 다시 확 내려가면 새 깜빡임으로 보고 감김 시간을 새로 센다.
       // 올라온 채로 머물면(반쯤 뜬 졸린 눈) 원래 감김 시간을 계속 센다.
@@ -184,13 +203,39 @@ export function step(
 
   if (st.eyesClosed && st.closedSince !== null) {
     const dur = t - st.closedSince;
+    const alarmMs = st.closedGlance ? cfg.glance.alarmMs : cfg.alarmMs;
     if (!st.softBeeped && dur >= cfg.softBeepMs) {
       st.softBeeped = true;
-      if (dur < cfg.alarmMs && !st.dropNotice) ev.push({ type: 'SOFT_BEEP', t });
+      st.longCloses = [...st.longCloses, st.closedSince];
+      if (dur < alarmMs && !st.dropNotice) ev.push({ type: 'SOFT_BEEP', t });
     }
-    if (dur >= cfg.alarmMs) st.eyeAlarm = true;
+    if (dur >= alarmMs) st.eyeAlarm = true;
   } else if (st.eyeAlarm && st.openSince !== null && t - st.openSince >= cfg.reopenHoldMs) {
     st.eyeAlarm = false;
+  }
+
+  // ---- 1초를 못 넘기는 감김이 짧은 간격으로 반복 (0.9초 감김 + 0.5초 뜸) ----
+  st.longCloses = st.longCloses.filter((x) => t - x <= cfg.repeatClose.windowMs);
+  if (st.longCloses.length >= cfg.repeatClose.count) st.repeatAlarm = true;
+  if (st.repeatAlarm && !st.eyesClosed && st.openSince !== null && t - st.openSince >= cfg.repeatClose.releaseOpenMs) {
+    st.repeatAlarm = false;
+    st.longCloses = [];
+  }
+
+  // ---- 선글라스 등: 눈 신호가 오래 전혀 안 변함 ----
+  if (s.faceFound && s.ear !== undefined) {
+    const dip =
+      s.ear < cal.openEAR * cfg.eyesUnreadable.dipRatio ||
+      (s.blink ?? 0) >= effectiveBlinkThreshold(cal, cfg) ||
+      st.eyesClosed;
+    st.lastEyeSignalAt ??= t;
+    if (dip) {
+      st.lastEyeSignalAt = t;
+      st.eyesUnreadable = false;
+    } else if (!st.eyesUnreadable && t - st.lastEyeSignalAt >= cfg.eyesUnreadable.noBlinkMs) {
+      st.eyesUnreadable = true;
+      ev.push({ type: 'EYES_UNREADABLE', t });
+    }
   }
 
   // ---- 느린 깜빡임 누적 ----
@@ -242,7 +287,7 @@ export function step(
         st.tiltNotice = true;
         if (!st.nodAlarm && !st.alarmOn) ev.push({ type: 'NOD_NOTICE', t });
       }
-      if (dur >= n.tiltAlarmMs) st.tiltAlarm = true;
+      if (dur >= (st.eyesUnreadable ? cfg.eyesUnreadable.tiltAlarmMs : n.tiltAlarmMs)) st.tiltAlarm = true;
     } else if (delta < n.tiltReleaseDeg) {
       st.tiltSince = null;
       st.tiltNotice = false;
@@ -292,9 +337,9 @@ export function step(
   }
 
   // ---- 경보 합치기 ----
-  const alarmNow = st.eyeAlarm || st.nodAlarm || st.tiltAlarm || st.faceAlarm;
+  const alarmNow = st.eyeAlarm || st.repeatAlarm || st.nodAlarm || st.tiltAlarm || st.faceAlarm;
   if (alarmNow && !st.alarmOn) {
-    const reason: AlarmReason = st.eyeAlarm ? 'eyes' : st.nodAlarm || st.tiltAlarm ? 'nod' : 'face';
+    const reason: AlarmReason = st.eyeAlarm || st.repeatAlarm ? 'eyes' : st.nodAlarm || st.tiltAlarm ? 'nod' : 'face';
     ev.push({ type: 'ALARM_START', t, reason });
   } else if (!alarmNow && st.alarmOn) {
     ev.push({ type: 'ALARM_STOP', t });
@@ -326,6 +371,7 @@ export function statusOf(st: DetectorState, t: number, cfg: Config): Status {
   if (st.eyesClosed && st.closedSince !== null && t - st.closedSince >= cfg.softBeepMs) return 'caution';
   if (st.tiltNotice) return 'nod';
   if (st.droopyNotice) return 'halfclosed';
+  if (st.eyesUnreadable) return 'noeyes';
   return 'normal';
 }
 
