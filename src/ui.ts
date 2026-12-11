@@ -13,6 +13,7 @@ export function showScreen(s: Screen) {
 
 const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
   normal: { icon: '🙂', text: '정상', sub: '눈을 잘 뜨고 있어요' },
+  noeyes: { icon: '🕶️', text: '눈이 잘 안 보여요', sub: '선글라스를 벗으면 더 잘 살필 수 있어요. 지금은 고개로 살펴요' },
   nod: { icon: '😟', text: '고개가 기울었어요', sub: '고개를 바로 들고 앞을 보세요' },
   halfclosed: { icon: '😪', text: '눈이 반쯤 감겨 있어요', sub: '졸리면 안전한 곳에서 쉬어 가세요' },
   caution: { icon: '😑', text: '주의', sub: '눈이 감기고 있어요' },
@@ -22,7 +23,7 @@ const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
 };
 
 const ALARM_SUB: Record<AlarmReason, string> = {
-  eyes: '눈이 1초 넘게 감겼어요',
+  eyes: '눈이 자꾸 감겨요',
   nod: '고개가 떨어졌어요',
   face: '얼굴이 3.5초 넘게 안 보여요',
 };

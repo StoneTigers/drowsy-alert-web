@@ -59,6 +59,15 @@ export interface Config {
   halfClosed: { ratio: number; recoverRatio: number; recoverMs: number; holdMs: number; repeatMs: number };
   /** 고개 각도가 보정값에서 크게 벗어난 채 오래 가면 카메라 각도가 바뀐 것으로 보고 재보정 권유 */
   recalSuggestMs: number;
+  /** 1초를 못 넘기는 감김 반복: windowMs 안에 softBeepMs 넘는 감김이 count번 → 큰 경보. 눈을 releaseOpenMs 계속 떠야 해제 */
+  repeatClose: { windowMs: number; count: number; releaseOpenMs: number };
+  /**
+   * 계기판·내비 보려고 눈을 내리깔기: 감김 동안 눈 열림이 평소의 minEarRatio 밑으로 한 번도 안 내려가고
+   * 시선이 아래(lookDown ≥ lookDown)면 큰 경보를 alarmMs에. 완전히 감기면 바로 원래 1초 기준.
+   */
+  glance: { minEarRatio: number; lookDown: number; alarmMs: number };
+  /** 선글라스 등으로 눈 신호가 안 변함: noBlinkMs 동안 깜빡임이 하나도 안 보이면 '눈이 잘 안 보여요', 고개 기울어짐 경보를 tiltAlarmMs로 앞당김 */
+  eyesUnreadable: { noBlinkMs: number; dipRatio: number; tiltAlarmMs: number };
   perclosWindowMs: number;
 }
 
@@ -83,10 +92,11 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     reopenHoldMs: 300,
     slowBlink: { minMs: 500, maxMs: 1000, windowMs: 60_000, count: 4, cooldownMs: 120_000 },
     headNod: {
-      // 측정 각도는 실제보다 작게 나온다 (가짜 카메라 실측: 실제 15도 → 11도, 25도 → 20도).
-      // 그래서 '실제 20도'를 잡으려면 측정값 16도, '실제 약 13도'는 10도로 둔다.
-      deltaDeg: 16,
-      releaseDeg: 12,
+      // 측정 각도는 실제보다 작게 나온다. 화면 구도 5가지(얼굴 크게/중간/작게 위/작게 아래/넓게)로
+      // 숙인 얼굴을 만들어 재 보니 실제 15도 → 10.9~14.8, 20도 → 15.2~18.7, 25도 → 18~24.
+      // 가장 작게 나오는 구도(얼굴이 화면에 크게)에서도 실제 20도를 잡도록 14도. 주의 단계는 10도(실제 약 13~15도). 9도로 낮추면 평소 고개 움직임(재생 테스트 normal-10min)에서 큰 경보 오보가 3번 나서 10도로 둔다.
+      deltaDeg: 12,
+      releaseDeg: 9,
       holdMs: 1000,
       tiltDeg: 10,
       tiltReleaseDeg: 7,
@@ -97,10 +107,13 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
       blipWindowMs: 60_000,
     },
     faceLost: { noticeMs: 2000, alarmMs: 3500 },
-    headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 10, faceYRise: 0.06, edgeY: 0.8 },
+    headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 7, faceYRise: 0.06, edgeY: 0.8 },
     oneEye: { closeRatio: 0.5, reopenRatio: 0.6 },
     halfClosed: { ratio: 0.8, recoverRatio: 0.88, recoverMs: 500, holdMs: 4000, repeatMs: 6000 },
     recalSuggestMs: 10_000,
+    repeatClose: { windowMs: 10_000, count: 3, releaseOpenMs: 2000 },
+    glance: { minEarRatio: 0.45, lookDown: 0.5, alarmMs: 1500 },
+    eyesUnreadable: { noBlinkMs: 20_000, dipRatio: 0.8, tiltAlarmMs: 1500 },
     perclosWindowMs: 60_000,
   };
 }
