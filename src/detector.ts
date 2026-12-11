@@ -14,6 +14,10 @@ export interface DetectorState {
 
   nodSince: number | null;
   nodAlarm: boolean;
+  tiltSince: number | null; // tiltDeg 이상 기운 시작 시각
+  tiltNotice: boolean; // 화면 '고개 기울어짐'
+  tiltAlarm: boolean;
+  nodBlips: number[]; // 꾸벅(짧게 떨어졌다 듦)이 끝난 시각들
   recalSuggested: boolean; // 이번 고개 이탈 동안 재보정 권유를 이미 했는지
 
   droopyMs: number; // 눈이 '반쯤 감김' 구간(감김 기준 위, 평소의 halfClosed.ratio 아래)에 머문 누적 시간
@@ -48,6 +52,10 @@ export function initialState(): DetectorState {
     eyeAlarm: false,
     nodSince: null,
     nodAlarm: false,
+    tiltSince: null,
+    tiltNotice: false,
+    tiltAlarm: false,
+    nodBlips: [],
     recalSuggested: false,
     droopyMs: 0,
     droopyLastT: null,
@@ -82,6 +90,7 @@ export function step(
   const st: DetectorState = {
     ...prev,
     slowBlinks: prev.slowBlinks,
+    nodBlips: prev.nodBlips,
     closures: prev.closures,
   };
   const ev: DetectorEvent[] = [];
@@ -191,7 +200,7 @@ export function step(
     (st.lastBreakAt === null || t - st.lastBreakAt >= cfg.slowBlink.cooldownMs)
   ) {
     st.lastBreakAt = t;
-    ev.push({ type: 'BREAK_SUGGEST', t, slowBlinks: st.slowBlinks.length });
+    ev.push({ type: 'BREAK_SUGGEST', t, slowBlinks: st.slowBlinks.length, nodBlips: st.nodBlips.length });
   }
 
   // ---- 고개 숙임 (앞뒤 어느 쪽이든 크게 기울면) ----
@@ -207,19 +216,50 @@ export function step(
     ];
   }
   if (s.faceFound && s.pitchDeg !== undefined) {
+    const n = cfg.headNod;
     const delta = Math.abs(s.pitchDeg - cal.basePitch);
-    if (delta >= cfg.headNod.deltaDeg) {
+    // 크게 기울어짐: 20도 1초 → 큰 경보
+    if (delta >= n.deltaDeg) {
       if (st.nodSince === null) st.nodSince = t;
-      if (t - st.nodSince >= cfg.headNod.holdMs) st.nodAlarm = true;
+      if (t - st.nodSince >= n.holdMs) st.nodAlarm = true;
       if (!st.recalSuggested && t - st.nodSince >= cfg.recalSuggestMs) {
         st.recalSuggested = true;
         ev.push({ type: 'RECAL_SUGGEST', t });
       }
-    } else if (delta < cfg.headNod.releaseDeg) {
+    } else if (delta < n.releaseDeg) {
+      if (st.nodSince !== null) {
+        const dur = t - st.nodSince;
+        if (dur >= n.blipMinMs && dur < n.holdMs) st.nodBlips = [...st.nodBlips, t];
+      }
       st.nodSince = null;
       st.nodAlarm = false;
+    }
+    // 조금 기울어진 채 유지: 12도 1초 → 화면 표시 + 작은 소리, 3초 → 큰 경보
+    if (delta >= n.tiltDeg) {
+      st.tiltSince ??= t;
+      const dur = t - st.tiltSince;
+      if (!st.tiltNotice && dur >= n.tiltNoticeMs) {
+        st.tiltNotice = true;
+        if (!st.nodAlarm && !st.alarmOn) ev.push({ type: 'NOD_NOTICE', t });
+      }
+      if (dur >= n.tiltAlarmMs) st.tiltAlarm = true;
+    } else if (delta < n.tiltReleaseDeg) {
+      st.tiltSince = null;
+      st.tiltNotice = false;
+      st.tiltAlarm = false;
       st.recalSuggested = false;
     }
+  }
+
+  // ---- 꾸벅 누적 / 느린 깜빡임 누적 → 휴식 권고 ----
+  st.nodBlips = st.nodBlips.filter((x) => t - x <= cfg.headNod.blipWindowMs);
+  if (
+    st.nodBlips.length >= cfg.headNod.blipCount &&
+    (st.lastBreakAt === null || t - st.lastBreakAt >= cfg.slowBlink.cooldownMs)
+  ) {
+    st.lastBreakAt = t;
+    st.nodBlips = [];
+    ev.push({ type: 'BREAK_SUGGEST', t, slowBlinks: st.slowBlinks.length, nodBlips: cfg.headNod.blipCount });
   }
 
   // ---- 반쯤 감긴 눈이 오래 유지 (감김 기준엔 못 미치지만 평소보다 확실히 좁음) ----
@@ -252,9 +292,9 @@ export function step(
   }
 
   // ---- 경보 합치기 ----
-  const alarmNow = st.eyeAlarm || st.nodAlarm || st.faceAlarm;
+  const alarmNow = st.eyeAlarm || st.nodAlarm || st.tiltAlarm || st.faceAlarm;
   if (alarmNow && !st.alarmOn) {
-    const reason: AlarmReason = st.eyeAlarm ? 'eyes' : st.nodAlarm ? 'nod' : 'face';
+    const reason: AlarmReason = st.eyeAlarm ? 'eyes' : st.nodAlarm || st.tiltAlarm ? 'nod' : 'face';
     ev.push({ type: 'ALARM_START', t, reason });
   } else if (!alarmNow && st.alarmOn) {
     ev.push({ type: 'ALARM_STOP', t });
@@ -284,6 +324,7 @@ export function statusOf(st: DetectorState, t: number, cfg: Config): Status {
   if (st.dropNotice) return 'headdrop';
   if (st.faceNotice) return 'noface';
   if (st.eyesClosed && st.closedSince !== null && t - st.closedSince >= cfg.softBeepMs) return 'caution';
+  if (st.tiltNotice) return 'nod';
   if (st.droopyNotice) return 'halfclosed';
   return 'normal';
 }

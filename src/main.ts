@@ -6,7 +6,7 @@ import * as debug from './debug';
 import { initialState, perclos, statusOf, step, type DetectorState } from './detector';
 import { createLandmarker, type Landmarker } from './landmarker';
 import type { Calibration, DetectorEvent, Sample } from './types';
-import { $, setCalibProgress, setMeter, setStatus, showBreakCard, showError, showRecalCard, showScreen } from './ui';
+import { $, setCalibProgress, setMeter, setStatus, setTilt, showBreakCard, showError, showRecalCard, showScreen } from './ui';
 import { keepScreenOn, releaseScreen } from './wakelock';
 
 type Phase = 'start' | 'loading' | 'calib' | 'monitor' | 'paused';
@@ -58,6 +58,7 @@ function handle(e: DetectorEvent) {
   debug.logEvent(e);
   switch (e.type) {
     case 'SOFT_BEEP':
+    case 'NOD_NOTICE':
     case 'FACE_LOST_NOTICE':
     case 'HALF_CLOSED_NOTICE':
       softBeep();
@@ -80,7 +81,7 @@ function handle(e: DetectorEvent) {
       break;
     case 'BREAK_SUGGEST':
       breakChime();
-      showBreakCard(true);
+      showBreakCard(true, e.nodBlips > 0 && e.slowBlinks < cfg.slowBlink.count);
       break;
   }
 }
@@ -113,6 +114,7 @@ function onFrame() {
     debug.info.status = st;
     setStatus(st, st === 'alarm' && alarmReason?.type === 'ALARM_START' ? alarmReason.reason : undefined);
     setMeter(s.ear !== undefined ? s.ear / calibration.openEAR : undefined, cfg.closeRatio);
+    setTilt(s.pitchDeg !== undefined ? Math.abs(s.pitchDeg - calibration.basePitch) : undefined, cfg.headNod.tiltDeg);
     debug.render({
       openEAR: calibration.openEAR.toFixed(3),
       closeAt: (calibration.openEAR * cfg.closeRatio).toFixed(3),

@@ -13,6 +13,7 @@ export function showScreen(s: Screen) {
 
 const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
   normal: { icon: '🙂', text: '정상', sub: '눈을 잘 뜨고 있어요' },
+  nod: { icon: '😟', text: '고개가 기울었어요', sub: '고개를 바로 들고 앞을 보세요' },
   halfclosed: { icon: '😪', text: '눈이 반쯤 감겨 있어요', sub: '졸리면 안전한 곳에서 쉬어 가세요' },
   caution: { icon: '😑', text: '주의', sub: '눈이 감기고 있어요' },
   noface: { icon: '🔍', text: '얼굴이 안 보여요', sub: '카메라 각도와 조명을 확인해 주세요' },
@@ -53,8 +54,18 @@ export function setCalibProgress(elapsed: number, total: number, msg?: string) {
   if (msg !== undefined) $('calib-msg').textContent = msg;
 }
 
-export function showBreakCard(show: boolean) {
+export function showBreakCard(show: boolean, byNods = false) {
   $('break-card').hidden = !show;
+  if (show)
+    $('break-msg').textContent = byNods
+      ? '고개가 꾸벅꾸벅 떨어지고 있어요. 안전한 곳에서 쉬어 가세요.'
+      : '느린 깜빡임이 자주 보여요. 안전한 곳에서 쉬어 가세요.';
+}
+
+/** 평소(보정) 대비 고개 기울기. 숫자를 보여 줘서 실제로 각도가 잡히는지 사람이 확인할 수 있게 한다. */
+export function setTilt(deg: number | undefined, tiltDeg: number) {
+  $('tilt').textContent =
+    deg === undefined ? '고개 기울기 -' : `고개 기울기 ${Math.round(deg)}° (${tiltDeg}° 넘게 1초면 알림)`;
 }
 
 export function showRecalCard(show: boolean) {

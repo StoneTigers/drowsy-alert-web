@@ -32,7 +32,24 @@ export interface Config {
   alarmMs: number;
   reopenHoldMs: number;
   slowBlink: { minMs: number; maxMs: number; windowMs: number; count: number; cooldownMs: number };
-  headNod: { deltaDeg: number; releaseDeg: number; holdMs: number };
+  /**
+   * 고개 기울어짐(앞뒤): 보정 각도와의 차이 절대값.
+   * - deltaDeg 이상 holdMs → 큰 경보 (releaseDeg 안으로 들면 해제)
+   * - tiltDeg 이상 tiltNoticeMs → 화면 '고개 기울어짐' + 작은 소리, tiltAlarmMs 계속되면 큰 경보 (tiltReleaseDeg 안으로 들면 해제)
+   * - deltaDeg 이상으로 blipMinMs~holdMs 동안 떨어졌다 든 '꾸벅'이 blipWindowMs 안에 blipCount번 → 휴식 권고
+   */
+  headNod: {
+    deltaDeg: number;
+    releaseDeg: number;
+    holdMs: number;
+    tiltDeg: number;
+    tiltReleaseDeg: number;
+    tiltNoticeMs: number;
+    tiltAlarmMs: number;
+    blipMinMs: number;
+    blipCount: number;
+    blipWindowMs: number;
+  };
   faceLost: { noticeMs: number; alarmMs: number };
   /** 고개가 떨어지는 징후 직후 얼굴을 놓치면 작은 경보 */
   headDrop: { noticeMs: number; windowMs: number; pitchDeg: number; faceYRise: number; edgeY: number };
@@ -65,7 +82,20 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
     alarmMs: 1000,
     reopenHoldMs: 300,
     slowBlink: { minMs: 500, maxMs: 1000, windowMs: 60_000, count: 4, cooldownMs: 120_000 },
-    headNod: { deltaDeg: 20, releaseDeg: 15, holdMs: 1000 },
+    headNod: {
+      // 측정 각도는 실제보다 작게 나온다 (가짜 카메라 실측: 실제 15도 → 11도, 25도 → 20도).
+      // 그래서 '실제 20도'를 잡으려면 측정값 16도, '실제 약 13도'는 10도로 둔다.
+      deltaDeg: 16,
+      releaseDeg: 12,
+      holdMs: 1000,
+      tiltDeg: 10,
+      tiltReleaseDeg: 7,
+      tiltNoticeMs: 1000,
+      tiltAlarmMs: 3000,
+      blipMinMs: 300,
+      blipCount: 2,
+      blipWindowMs: 60_000,
+    },
     faceLost: { noticeMs: 2000, alarmMs: 3500 },
     headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 10, faceYRise: 0.06, edgeY: 0.8 },
     oneEye: { closeRatio: 0.5, reopenRatio: 0.6 },
