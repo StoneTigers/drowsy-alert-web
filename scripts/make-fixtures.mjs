@@ -113,6 +113,37 @@ const fixtures = {
     segments: [open(3000), { ms: 3000, ear: 0.22, blink: 0.35 }, open(3000)],
     expect: { maxAlarmStarts: 0, notContains: ['HALF_CLOSED_NOTICE', 'SOFT_BEEP'] },
   },
+  // ---- 2026-12-11: 고개 숙이고 있는데 화면이 '정상'으로 뜬 문제 ----
+  'head-tilt-hold': {
+    description: '고개를 15도 숙인 채 6초 (20도는 안 됨) → 1초 뒤 "고개 기울어짐" 작은 소리, 3초 뒤 큰 경보 (예전엔 끝까지 정상)',
+    segments: [open(3000), open(6000, { pitch: 18 }), open(2000)],
+    expect: { contains: ['NOD_NOTICE', 'ALARM_START', 'ALARM_STOP'] },
+  },
+  'head-slow-sink': {
+    description: '6초에 걸쳐 고개가 천천히 18도까지 처진 뒤 3초 → 경보',
+    segments: [open(3000), ...Array.from({ length: 12 }, (_, i) => open(500, { pitch: 3 + (18 * (i + 1)) / 12 })), open(3000, { pitch: 21 })],
+    expect: { contains: ['NOD_NOTICE', 'ALARM_START'] },
+  },
+  'nodding-off': {
+    description: '꾸벅꾸벅: 0.7초 동안 30도 떨어졌다 드는 것 3번 (40초 안) → 휴식 권고, 큰 경보 없음',
+    segments: [open(3000), open(700, { pitch: 33 }), open(15000), open(700, { pitch: 33 }), open(15000), open(700, { pitch: 33 }), open(3000)],
+    expect: { contains: ['BREAK_SUGGEST'], maxAlarmStarts: 0 },
+  },
+  'driving-glances-10min': {
+    description: '평소 운전 10분: 20초마다 사이드미러(1초), 계기판(눈 내리깔고 0.7초), 내비 보기(측정 11도, 실제 약 14도, 0.8~1.4초) → 큰 경보 0 (작은 알림은 허용)',
+    segments: (() => {
+      const segs = [];
+      for (let i = 0; i < 30; i++) {
+        segs.push(...normal(0.3));
+        const k = i % 3;
+        if (k === 0) segs.push(open(1000, { pitch: 3 + noise(2) }));
+        else if (k === 1) segs.push(open(700, { pitch: 9, ear: 0.22, blink: 0.3 }));
+        else segs.push(open(800 + rand() * 600, { pitch: 14 }));
+      }
+      return segs;
+    })(),
+    expect: { maxAlarmStarts: 0 },
+  },
 };
 
 for (const [name, f] of Object.entries(fixtures)) {

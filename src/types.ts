@@ -21,11 +21,12 @@ export type DetectorEvent =
   | { type: 'SOFT_BEEP'; t: number }
   | { type: 'ALARM_START'; t: number; reason: AlarmReason }
   | { type: 'ALARM_STOP'; t: number }
-  | { type: 'BREAK_SUGGEST'; t: number; slowBlinks: number }
+  | { type: 'BREAK_SUGGEST'; t: number; slowBlinks: number; nodBlips: number }
+  | { type: 'NOD_NOTICE'; t: number }
   | { type: 'FACE_LOST_NOTICE'; t: number }
   | { type: 'HEAD_DROP_NOTICE'; t: number }
   | { type: 'HALF_CLOSED_NOTICE'; t: number }
   | { type: 'RECAL_SUGGEST'; t: number }
   | { type: 'FACE_BACK'; t: number };
 
-export type Status = 'normal' | 'halfclosed' | 'caution' | 'alarm' | 'noface' | 'headdrop';
+export type Status = 'normal' | 'nod' | 'halfclosed' | 'caution' | 'alarm' | 'noface' | 'headdrop';

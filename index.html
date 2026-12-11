@@ -55,6 +55,7 @@
           <div class="meter-fill" id="meter-fill"></div>
           <div class="meter-line" id="meter-line" title="감김 기준"></div>
         </div>
+        <div class="tilt" id="tilt" aria-live="off">고개 기울기 -</div>
         <div class="row buttons">
           <button id="btn-recal">다시 보정</button>
           <button id="btn-stop">정지</button>
@@ -68,7 +69,7 @@
       <div id="break-card" class="card" role="alertdialog" hidden>
         <div class="card-icon" aria-hidden="true">☕</div>
         <h3>졸음이 쌓이고 있어요</h3>
-        <p>느린 깜빡임이 자주 보여요. 안전한 곳에서 쉬어 가세요.</p>
+        <p id="break-msg">느린 깜빡임이 자주 보여요. 안전한 곳에서 쉬어 가세요.</p>
         <button id="btn-break-ok" class="primary">확인</button>
       </div>
 
