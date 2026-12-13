@@ -11,6 +11,7 @@ export interface Segment {
   blink?: number;
   pitchDeg?: number;
   faceY?: number;
+  lookDown?: number;
   face?: boolean;
 }
 
@@ -32,6 +33,7 @@ export function timeline(segments: Segment[], intervalMs = 33, start = 1000): Sa
               blink: seg.blink ?? 0.05,
               pitchDeg: seg.pitchDeg ?? 0,
               faceY: seg.faceY ?? 0.5,
+              ...(seg.lookDown !== undefined ? { lookDown: seg.lookDown } : {}),
             }
           : { t, faceFound: false },
       );

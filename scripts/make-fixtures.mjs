@@ -104,9 +104,9 @@ const fixtures = {
     expect: { contains: ['ALARM_START', 'RECAL_SUGGEST'] },
   },
   'short-close-repeat': {
-    description: '0.9초 감김 + 0.5초 뜸 반복(큰 경보 없음이 현재 규칙. 작은 삑과 휴식 권고만). 놓침 기록용',
+    description: '0.9초 감김 + 0.5초 뜸 반복 → 큰 경보 (v0.8: 10초 안에 0.7초 넘는 감김 3번이면 큰 경보. 예전엔 작은 삑만 = 놓침)',
     segments: [open(3000), ...Array.from({ length: 12 }, () => [closed(900), open(500)]).flat(), open(2000)],
-    expect: { contains: ['SOFT_BEEP', 'BREAK_SUGGEST'], maxAlarmStarts: 0 },
+    expect: { contains: ['SOFT_BEEP', 'ALARM_START'], alarmStartsAtLeast: 1 },
   },
   'sunny-squint-3s': {
     description: '가볍게 햇빛 찡그림(평소의 76%) 3초 → 아무 반응 없음 (오보 방지)',
@@ -115,8 +115,8 @@ const fixtures = {
   },
   // ---- 2026-12-11: 고개 숙이고 있는데 화면이 '정상'으로 뜬 문제 ----
   'head-tilt-hold': {
-    description: '고개를 15도 숙인 채 6초 (20도는 안 됨) → 1초 뒤 "고개 기울어짐" 작은 소리, 3초 뒤 큰 경보 (예전엔 끝까지 정상)',
-    segments: [open(3000), open(6000, { pitch: 18 }), open(2000)],
+    description: '고개를 측정 11도 숙인 채 6초 (큰 경보 기준 12도는 안 됨) → 1초 뒤 "고개 기울어짐" 작은 소리, 3초 뒤 큰 경보 (예전엔 끝까지 정상)',
+    segments: [open(3000), open(6000, { pitch: 14 }), open(2000)],
     expect: { contains: ['NOD_NOTICE', 'ALARM_START', 'ALARM_STOP'] },
   },
   'head-slow-sink': {

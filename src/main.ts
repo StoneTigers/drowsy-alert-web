@@ -215,4 +215,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 $('debug').hidden = !debug.DEBUG;
+$('version').textContent = `버전 ${__BUILD__}`;
 showScreen('start');
