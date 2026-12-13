@@ -1,6 +1,5 @@
 ﻿# 깨어있개 로컬 서버: Node 설치 없이 윈도우 기본 PowerShell로 app 폴더를 http://localhost 에 띄운다.
 # (카메라는 https 또는 localhost에서만 되므로 파일을 바로 여는 대신 이렇게 띄운다)
-param([string]$Lang = '')
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'app'))
 if (-not (Test-Path -LiteralPath (Join-Path $root 'index.html'))) {
@@ -34,19 +33,11 @@ if (-not $listener) {
 }
 
 $url = "http://localhost:$port/"
-if ($Lang) { $url += "?lang=$Lang" }
 Write-Host ''
-if ($Lang -eq 'ja') {
-  Write-Host '  めざまし犬 起動中' -ForegroundColor Green
-  Write-Host "  アドレス: $url"
-  Write-Host '  ブラウザが開かないときは、上のアドレスを Chrome に貼り付けてください。'
-  Write-Host '  終了するときは、このウィンドウを閉じてください。'
-} else {
-  Write-Host '  깨어있개 실행 중' -ForegroundColor Green
-  Write-Host "  주소: $url"
-  Write-Host '  브라우저가 안 열리면 위 주소를 크롬에 붙여 넣으세요.'
-  Write-Host '  끝내려면 이 창을 닫으세요.'
-}
+Write-Host '  깨어있개 실행 중' -ForegroundColor Green
+Write-Host "  주소: $url"
+Write-Host '  브라우저가 안 열리면 위 주소를 크롬에 붙여 넣으세요.'
+Write-Host '  끝내려면 이 창을 닫으세요.'
 Write-Host ''
 Start-Process $url
 

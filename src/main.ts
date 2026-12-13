@@ -1,10 +1,9 @@
 import { breakChime, softBeep, startAlarm, startSoftRepeat, stopAlarm, stopSoftRepeat, testSound, unlockAudio } from './alerts';
-import { computeCalibration } from './calibration';
+import { CALIBRATION_MESSAGE, computeCalibration } from './calibration';
 import { startCamera, stopCamera } from './camera';
 import { makeConfig, type Config, type Sensitivity } from './config';
 import * as debug from './debug';
 import { initialState, perclos, statusOf, step, type DetectorState } from './detector';
-import { applyLang, detectLang, getLang, t, type Key } from './i18n';
 import { createLandmarker, type Landmarker } from './landmarker';
 import type { Calibration, DetectorEvent, Sample } from './types';
 import { $, setCalibProgress, setMeter, setStatus, setTilt, showBreakCard, showError, showRecalCard, showScreen } from './ui';
@@ -35,7 +34,7 @@ function setPhase(p: Phase) {
   debug.info.phase = p;
 }
 
-function beginCalibration(msg: Key = 'calib.msg') {
+function beginCalibration(msg = '정면을 보고 평소처럼 눈을 뜨고 계세요.') {
   stopAlarm();
   showBreakCard(false);
   showRecalCard(false);
@@ -103,7 +102,7 @@ function onFrame() {
       if (r.ok) beginMonitoring(r.calibration);
       else {
         debug.info.calibrationError = r.reason;
-        beginCalibration(`calib.${r.reason}`);
+        beginCalibration(CALIBRATION_MESSAGE[r.reason]);
       }
     }
   } else if (phase === 'monitor' && calibration) {
@@ -145,7 +144,7 @@ async function start() {
   showError(null);
   const btn = $<HTMLButtonElement>('btn-start');
   btn.disabled = true;
-  btn.textContent = t('btn.starting');
+  btn.textContent = '준비 중...';
   try {
     await unlockAudio(); // 클릭 핸들러 안에서
     await keepScreenOn();
@@ -161,17 +160,15 @@ async function start() {
     const name = (e as Error).name;
     showError(
       name === 'NotAllowedError'
-        ? t('err.permission')
+        ? '카메라 권한이 필요해요. 주소창의 카메라 아이콘에서 허용해 주세요.'
         : name === 'NotFoundError'
-          ? t('err.notFound')
-          : name === 'UnsupportedError'
-            ? t('err.unsupported')
-            : t('err.failed', { msg: (e as Error).message }),
+          ? '카메라를 찾을 수 없어요.'
+          : `시작하지 못했어요: ${(e as Error).message}`,
     );
     stop();
   } finally {
     btn.disabled = false;
-    btn.textContent = t('btn.start');
+    btn.textContent = '시작';
   }
 }
 
@@ -218,12 +215,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 $('debug').hidden = !debug.DEBUG;
-applyLang(detectLang(params.get('lang'), localStorage.getItem('lang'), navigator.languages ?? [navigator.language]));
-$('btn-lang').addEventListener('click', () => {
-  const next = getLang() === 'ko' ? 'ja' : 'ko';
-  localStorage.setItem('lang', next);
-  applyLang(next);
-  $('version').textContent = t('version', { v: __BUILD__ });
-});
-$('version').textContent = t('version', { v: __BUILD__ });
+$('version').textContent = `버전 ${__BUILD__}`;
 showScreen('start');

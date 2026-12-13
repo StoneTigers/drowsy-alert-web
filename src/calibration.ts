@@ -6,6 +6,11 @@ export type CalibrationResult =
   | { ok: true; calibration: Calibration }
   | { ok: false; reason: 'no-face' | 'eyes-closed' | 'too-few' };
 
+export const CALIBRATION_MESSAGE: Record<'no-face' | 'eyes-closed' | 'too-few', string> = {
+  'no-face': '얼굴이 잘 안 보여요. 카메라 정면에 얼굴이 보이게 해 주세요.',
+  'eyes-closed': '눈이 감긴 것 같아요. 평소처럼 눈을 뜨고 다시 해 주세요.',
+  'too-few': '측정이 부족해요. 다시 해 주세요.',
+};
 
 /** 보정 구간의 샘플로 평소 눈 뜬 정도와 고개 각도를 구한다. 중앙값이라 깜빡임 몇 번은 영향이 거의 없다. */
 export function computeCalibration(samples: readonly Sample[], cfg: Config): CalibrationResult {

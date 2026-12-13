@@ -1,5 +1,4 @@
 // DOM 갱신만 담당. 판정 로직 없음.
-import { onLangChange, t, type Key } from './i18n';
 import type { AlarmReason, Status } from './types';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -12,34 +11,35 @@ export function showScreen(s: Screen) {
   if (s !== 'monitor') setStatus('normal');
 }
 
-const ICON: Record<Status, string> = {
-  normal: '🙂',
-  noeyes: '🕶️',
-  nod: '😟',
-  halfclosed: '😪',
-  caution: '😑',
-  noface: '🔍',
-  headdrop: '😴',
-  alarm: '🚨',
+const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
+  normal: { icon: '🙂', text: '정상', sub: '눈을 잘 뜨고 있어요' },
+  noeyes: { icon: '🕶️', text: '눈이 잘 안 보여요', sub: '선글라스를 벗으면 더 잘 살필 수 있어요. 지금은 고개로 살펴요' },
+  nod: { icon: '😟', text: '고개가 기울었어요', sub: '고개를 바로 들고 앞을 보세요' },
+  halfclosed: { icon: '😪', text: '눈이 반쯤 감겨 있어요', sub: '졸리면 안전한 곳에서 쉬어 가세요' },
+  caution: { icon: '😑', text: '주의', sub: '눈이 감기고 있어요' },
+  noface: { icon: '🔍', text: '얼굴이 안 보여요', sub: '카메라 각도와 조명을 확인해 주세요' },
+  headdrop: { icon: '😴', text: '고개가 떨어졌어요', sub: '고개를 들어 주세요' },
+  alarm: { icon: '🚨', text: '일어나세요!', sub: '' },
+};
+
+const ALARM_SUB: Record<AlarmReason, string> = {
+  eyes: '눈이 자꾸 감겨요',
+  nod: '고개가 떨어졌어요',
+  face: '얼굴이 3.5초 넘게 안 보여요',
 };
 
 let current: Status | null = null;
 let currentReason: AlarmReason | null = null;
 
-function renderStatus() {
-  if (!current) return;
-  $('status-icon').textContent = ICON[current];
-  $('status-text').textContent = t(`status.${current}`);
-  $('status-sub').textContent =
-    current === 'alarm' && currentReason ? t(`alarm.${currentReason}`) : t(`status.${current}.sub`);
-}
-
 export function setStatus(s: Status, reason?: AlarmReason) {
-  if (s === current && (reason ?? null) === currentReason) return;
+  if (s === current && reason === currentReason) return;
   current = s;
   currentReason = reason ?? null;
   $('app').dataset.status = s;
-  renderStatus();
+  const t = TEXT[s];
+  $('status-icon').textContent = t.icon;
+  $('status-text').textContent = t.text;
+  $('status-sub').textContent = s === 'alarm' && reason ? ALARM_SUB[reason] : t.sub;
 }
 
 /** 눈 뜬 정도 막대: 보정값 대비 비율 (0~1.2를 0~100%로) */
@@ -49,47 +49,29 @@ export function setMeter(ratio: number | undefined, closeRatio: number) {
   $('meter-line').style.left = pct(closeRatio);
 }
 
-let calibMsg: Key = 'calib.msg';
-
-export function setCalibProgress(elapsed: number, total: number, msg?: Key) {
+export function setCalibProgress(elapsed: number, total: number, msg?: string) {
   $('calib-count').textContent = String(Math.max(0, Math.ceil((total - elapsed) / 1000)));
   $('calib-bar').style.width = `${Math.min(100, (elapsed / total) * 100)}%`;
-  if (msg !== undefined) {
-    calibMsg = msg;
-    $('calib-msg').textContent = t(msg);
-  }
+  if (msg !== undefined) $('calib-msg').textContent = msg;
 }
-
-let breakByNods = false;
 
 export function showBreakCard(show: boolean, byNods = false) {
   $('break-card').hidden = !show;
-  if (show) {
-    breakByNods = byNods;
-    $('break-msg').textContent = t(byNods ? 'break.nods' : 'break.blinks');
-  }
+  if (show)
+    $('break-msg').textContent = byNods
+      ? '고개가 꾸벅꾸벅 떨어지고 있어요. 안전한 곳에서 쉬어 가세요.'
+      : '느린 깜빡임이 자주 보여요. 안전한 곳에서 쉬어 가세요.';
 }
 
 /** 평소(보정) 대비 고개 기울기. 숫자를 보여 줘서 실제로 각도가 잡히는지 사람이 확인할 수 있게 한다. */
-let lastTilt: [number | undefined, number] = [undefined, 0];
-
 export function setTilt(deg: number | undefined, tiltDeg: number) {
-  lastTilt = [deg, tiltDeg];
   $('tilt').textContent =
-    deg === undefined ? t('tilt.none') : t('tilt.value', { deg: Math.round(deg), limit: tiltDeg });
+    deg === undefined ? '고개 기울기 -' : `고개 기울기 ${Math.round(deg)}° (${tiltDeg}° 넘게 1초면 알림)`;
 }
 
 export function showRecalCard(show: boolean) {
   $('recal-card').hidden = !show;
 }
-
-/** 언어를 바꾸면 지금 보이는 바뀌는 문구도 다시 쓴다 */
-onLangChange(() => {
-  renderStatus();
-  $('calib-msg').textContent = t(calibMsg);
-  $('break-msg').textContent = t(breakByNods ? 'break.nods' : 'break.blinks');
-  setTilt(...lastTilt);
-});
 
 export function showError(msg: string | null) {
   const el = $('start-error');
