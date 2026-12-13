@@ -6,7 +6,7 @@
   --caution: #f5c400;
   --alarm: #ff2d2d;
   --card: #1d232a;
-  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   color: var(--fg);
   background: var(--bg);
 }
@@ -78,14 +78,3 @@ main[data-status='alarm'] .status-sub { color: var(--fg); }
 main[data-status='nod'] .tilt { opacity: 1; color: var(--caution); font-weight: 600; }
 
 .version { margin-top: 16px; font-size: 0.75rem; opacity: 0.5; text-align: center; }
-
-.lang {
-  position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px; z-index: 5;
-  min-height: 0; padding: 6px 12px; font-size: 0.95rem; border-radius: 999px; opacity: 0.85;
-}
-h1 { padding-right: 96px; }
-/* 일본어는 단어 중간에서 줄이 바뀌지 않게 (지원하는 브라우저만) */
-:lang(ja) body { word-break: auto-phrase; }
-/* 카드와 상단 안내가 언어 버튼, 버전 글자보다 위에 오게 */
-.card { z-index: 8; }
-.banner { z-index: 9; }
