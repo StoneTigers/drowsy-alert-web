@@ -9,37 +9,38 @@
   </head>
   <body>
     <main id="app" data-status="normal">
+      <button id="btn-lang" class="lang" data-i18n="lang.switch" data-i18n-aria="lang.switchAria">日本語</button>
       <!-- 시작 화면 -->
       <section id="screen-start" class="screen">
-        <h1>깨어있개 <span aria-hidden="true">👀</span></h1>
-        <p class="lead">카메라로 눈을 보고, 눈이 감기거나 고개가 떨어지면 소리로 깨워 드려요.</p>
+        <h1><span data-i18n="app.name">깨어있개</span> <span aria-hidden="true">👀</span></h1>
+        <p class="lead" data-i18n="start.lead">카메라로 눈을 보고, 눈이 감기거나 고개가 떨어지면 소리로 깨워 드려요.</p>
         <div class="warn" role="note">
-          <strong>안전장치가 아니에요.</strong> 재미로 쓰는 보조 도구예요. 졸리면 반드시 차를 세우고 쉬세요.
+          <strong data-i18n="start.warnStrong">안전장치가 아니에요.</strong> <span data-i18n="start.warnRest">재미로 쓰는 보조 도구예요. 졸리면 반드시 차를 세우고 쉬세요.</span>
         </div>
         <ul class="tips">
-          <li>휴대폰은 거치대에 세우고, 전면 카메라가 얼굴 정면을 보게 해 주세요.</li>
-          <li>영상은 이 기기 안에서만 처리되고 어디로도 보내지 않아요.</li>
-          <li>선글라스, 눈을 가리는 안경, 안경에 빛이 반사될 때, 아주 어두운 곳에서는 눈 감김을 못 잡을 수 있어요.</li>
-          <li>아이폰은 무음 모드면 소리가 안 날 수 있고, 진동은 지원되지 않아요.</li>
+          <li data-i18n="start.tip1">휴대폰은 거치대에 세우고, 전면 카메라가 얼굴 정면을 보게 해 주세요.</li>
+          <li data-i18n="start.tip2">영상은 이 기기 안에서만 처리되고 어디로도 보내지 않아요.</li>
+          <li data-i18n="start.tip3">선글라스, 눈을 가리는 안경, 안경에 빛이 반사될 때, 아주 어두운 곳에서는 눈 감김을 못 잡을 수 있어요.</li>
+          <li data-i18n="start.tip4">아이폰은 무음 모드면 소리가 안 날 수 있고, 진동은 지원되지 않아요.</li>
         </ul>
-        <label class="row">민감도
+        <label class="row"><span data-i18n="start.sensitivity">민감도</span>
           <select id="sensitivity">
-            <option value="high">민감 (잘 울림)</option>
-            <option value="normal" selected>보통</option>
-            <option value="low">둔감 (덜 울림)</option>
+            <option value="high" data-i18n="sens.high">민감 (잘 울림)</option>
+            <option value="normal" selected data-i18n="sens.normal">보통</option>
+            <option value="low" data-i18n="sens.low">둔감 (덜 울림)</option>
           </select>
         </label>
         <div class="row buttons">
-          <button id="btn-start" class="primary">시작</button>
-          <button id="btn-sound">소리 테스트</button>
+          <button id="btn-start" class="primary" data-i18n="btn.start">시작</button>
+          <button id="btn-sound" data-i18n="btn.sound">소리 테스트</button>
         </div>
         <p id="start-error" class="error" hidden></p>
       </section>
 
       <!-- 보정 화면 -->
       <section id="screen-calib" class="screen" hidden>
-        <h2>눈 크기 맞추는 중</h2>
-        <p id="calib-msg" class="lead">정면을 보고 평소처럼 눈을 뜨고 계세요.</p>
+        <h2 data-i18n="calib.title">눈 크기 맞추는 중</h2>
+        <p id="calib-msg" class="lead" data-i18n="calib.msg">정면을 보고 평소처럼 눈을 뜨고 계세요.</p>
         <div class="count" id="calib-count">10</div>
         <div class="progress"><div id="calib-bar"></div></div>
       </section>
@@ -48,17 +49,17 @@
       <section id="screen-monitor" class="screen" hidden>
         <div class="status">
           <div class="status-icon" id="status-icon" aria-hidden="true">🙂</div>
-          <div class="status-text" id="status-text">정상</div>
-          <div class="status-sub" id="status-sub">눈을 잘 뜨고 있어요</div>
+          <div class="status-text" id="status-text" data-i18n="status.normal">정상</div>
+          <div class="status-sub" id="status-sub" data-i18n="status.normal.sub">눈을 잘 뜨고 있어요</div>
         </div>
-        <div class="meter" aria-label="눈 뜬 정도">
+        <div class="meter" aria-label="눈 뜬 정도" data-i18n-aria="meter.aria">
           <div class="meter-fill" id="meter-fill"></div>
-          <div class="meter-line" id="meter-line" title="감김 기준"></div>
+          <div class="meter-line" id="meter-line" title="감김 기준" data-i18n-title="meter.line"></div>
         </div>
-        <div class="tilt" id="tilt" aria-live="off">고개 기울기 -</div>
+        <div class="tilt" id="tilt" aria-live="off" data-i18n="tilt.none">고개 기울기 -</div>
         <div class="row buttons">
-          <button id="btn-recal">다시 보정</button>
-          <button id="btn-stop">정지</button>
+          <button id="btn-recal" data-i18n="btn.recal">다시 보정</button>
+          <button id="btn-stop" data-i18n="btn.stop">정지</button>
         </div>
       </section>
 
@@ -68,24 +69,24 @@
 
       <div id="break-card" class="card" role="alertdialog" hidden>
         <div class="card-icon" aria-hidden="true">☕</div>
-        <h3>졸음이 쌓이고 있어요</h3>
-        <p id="break-msg">느린 깜빡임이 자주 보여요. 안전한 곳에서 쉬어 가세요.</p>
-        <button id="btn-break-ok" class="primary">확인</button>
+        <h3 data-i18n="break.title">졸음이 쌓이고 있어요</h3>
+        <p id="break-msg" data-i18n="break.blinks">느린 깜빡임이 자주 보여요. 안전한 곳에서 쉬어 가세요.</p>
+        <button id="btn-break-ok" class="primary" data-i18n="btn.ok">확인</button>
       </div>
 
       <div id="recal-card" class="card" role="alertdialog" hidden>
         <div class="card-icon" aria-hidden="true">📐</div>
-        <h3>카메라 각도가 바뀐 것 같아요</h3>
-        <p>고개가 계속 많이 기울어진 것으로 보여요. 폰이 움직였다면 다시 보정해 주세요.</p>
-        <button id="btn-recal-yes" class="primary">다시 보정</button>
-        <button id="btn-recal-no">그대로 두기</button>
+        <h3 data-i18n="recal.title">카메라 각도가 바뀐 것 같아요</h3>
+        <p data-i18n="recal.body">고개가 계속 많이 기울어진 것으로 보여요. 폰이 움직였다면 다시 보정해 주세요.</p>
+        <button id="btn-recal-yes" class="primary" data-i18n="btn.recal">다시 보정</button>
+        <button id="btn-recal-no" data-i18n="btn.keep">그대로 두기</button>
       </div>
 
-      <div id="paused" class="banner" hidden>화면을 벗어나서 감시를 멈췄어요. 앱이 화면에 있어야 감시돼요.</div>
+      <div id="paused" class="banner" hidden data-i18n="paused">화면을 벗어나서 감시를 멈췄어요. 앱이 화면에 있어야 감시돼요.</div>
 
       <aside id="debug" hidden>
         <pre id="debug-text"></pre>
-        <button id="btn-export">측정값 내보내기</button>
+        <button id="btn-export" data-i18n="btn.export">측정값 내보내기</button>
       </aside>
       <div class="version" id="version"></div>
     </main>
