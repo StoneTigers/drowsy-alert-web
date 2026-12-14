@@ -50,9 +50,20 @@ export interface Config {
     blipCount: number;
     blipWindowMs: number;
   };
+  /**
+   * 실제 차에서 생기는 헛경보 줄이기 (v0.9)
+   * - filterMs: 고개 각도는 최근 filterMs 동안의 중앙값으로 본다. 거치대가 흔들려 filterMs/2보다 짧게 튀는 값은 무시.
+   *   (경보까지 걸리는 시간은 원래 숙이기 시작한 시각부터 재므로 늦어지지 않는다)
+   * - releaseMs: 고개를 들어 실제 각도가 이만큼 계속 해제 기준 안이면 바로 해제 (중앙값을 기다리지 않음)
+   * - turnYawDeg: 고개를 보정 자세보다 좌우로 이만큼(측정값) 넘게 돌렸으면 '옆을 보는 중'. 먼 쪽 눈은 가려져 감긴 것처럼 보이므로
+   *   더 잘 보이는 눈으로 판단하고, 이때 얼굴을 놓쳐도 '고개 떨어짐'으로 보지 않는다.
+   *   실측(얼굴 사진을 3D로 돌려 MediaPipe로 잼): 좌우 측정 각도는 실제의 약 0.7배(실제 20도 → 15도, 40도 → 25~31도).
+   *   실제 20도만 돌려도 먼 쪽 눈 EAR이 평소의 20~49%로 떨어져 '한쪽 눈 감김'으로 오인했다 → 12도부터 옆보기로 본다.
+   */
+  head: { filterMs: number; releaseMs: number; turnYawDeg: number };
   faceLost: { noticeMs: number; alarmMs: number };
   /** 고개가 떨어지는 징후 직후 얼굴을 놓치면 작은 경보 */
-  headDrop: { noticeMs: number; windowMs: number; pitchDeg: number; faceYRise: number; edgeY: number };
+  headDrop: { noticeMs: number; windowMs: number; pitchDeg: number; pitchHoldMs: number; faceYRise: number; edgeY: number };
   /** 한쪽 눈만 감김: 더 감긴 쪽 EAR < openEAR × closeRatio 이면 감김, > openEAR × reopenRatio 이어야 뜸 */
   oneEye: { closeRatio: number; reopenRatio: number };
   /** 반쯤 감긴 눈이 오래 유지되면 작은 안내 (큰 경보 아님) */
@@ -106,8 +117,9 @@ export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
       blipCount: 2,
       blipWindowMs: 60_000,
     },
+    head: { filterMs: 400, releaseMs: 60, turnYawDeg: 12 },
     faceLost: { noticeMs: 2000, alarmMs: 3500 },
-    headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 7, faceYRise: 0.06, edgeY: 0.8 },
+    headDrop: { noticeMs: 500, windowMs: 1000, pitchDeg: 7, pitchHoldMs: 130, faceYRise: 0.06, edgeY: 0.8 },
     oneEye: { closeRatio: 0.5, reopenRatio: 0.6 },
     halfClosed: { ratio: 0.8, recoverRatio: 0.88, recoverMs: 500, holdMs: 4000, repeatMs: 6000 },
     recalSuggestMs: 10_000,

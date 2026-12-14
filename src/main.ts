@@ -114,12 +114,13 @@ function onFrame() {
     debug.info.status = st;
     setStatus(st, st === 'alarm' && alarmReason?.type === 'ALARM_START' ? alarmReason.reason : undefined);
     setMeter(s.ear !== undefined ? s.ear / calibration.openEAR : undefined, cfg.closeRatio);
-    setTilt(s.pitchDeg !== undefined ? Math.abs(s.pitchDeg - calibration.basePitch) : undefined, cfg.headNod.tiltDeg);
+    setTilt(s.faceFound ? (det.headPitch ?? undefined) : undefined, cfg.headNod.tiltDeg);
     debug.render({
       openEAR: calibration.openEAR.toFixed(3),
       closeAt: (calibration.openEAR * cfg.closeRatio).toFixed(3),
       PERCLOS: `${(perclos(det, now, cfg) * 100).toFixed(1)}%`,
       slowBlinks60s: det.slowBlinks.length,
+      yaw: det.headYaw?.toFixed(0) ?? '-',
     });
   }
 }
@@ -194,6 +195,10 @@ $('btn-sound').addEventListener('click', async () => {
   testSound();
 });
 $('btn-export').addEventListener('click', debug.exportSamples);
+$('btn-mark').addEventListener('click', () => {
+  debug.mark(performance.now());
+  debug.render({});
+});
 sensSelect.addEventListener('change', () => {
   localStorage.setItem('sensitivity', sensSelect.value);
   const d = cfg.calibration.durationMs;

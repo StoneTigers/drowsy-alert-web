@@ -1,6 +1,6 @@
 // MediaPipe 초기화와 프레임 → Sample 변환. 판정 로직은 넣지 않는다.
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import { averageEAR, minEAR, pitchFromMatrix } from './metrics';
+import { eyeAspectRatio, LEFT_EYE, pitchFromMatrix, RIGHT_EYE, rotationFromMatrix } from './metrics';
 import type { Sample } from './types';
 
 const BASE = import.meta.env.BASE_URL;
@@ -40,20 +40,26 @@ export async function createLandmarker(): Promise<Landmarker> {
       const r = fl.detectForVideo(video, ts);
       const lm = r.faceLandmarks?.[0];
       if (!lm || lm.length < 400) return { t, faceFound: false };
-      const ear = averageEAR(lm, video.videoWidth, video.videoHeight);
-      const earMin = minEAR(lm, video.videoWidth, video.videoHeight);
+      const er = eyeAspectRatio(lm, RIGHT_EYE, video.videoWidth, video.videoHeight);
+      const el = eyeAspectRatio(lm, LEFT_EYE, video.videoWidth, video.videoHeight);
+      const ear = (er + el) / 2;
+      const earMin = Math.min(er, el);
+      const earMax = Math.max(er, el);
       const cats = r.faceBlendshapes?.[0]?.categories ?? [];
       const score = (n: string) => cats.find((c) => c.categoryName === n)?.score;
       const bl = score('eyeBlinkLeft');
       const br = score('eyeBlinkRight');
-      const blink = bl !== undefined && br !== undefined ? (bl + br) / 2 : undefined;
+      const both = bl !== undefined && br !== undefined;
+      const blink = both ? (bl + br) / 2 : undefined;
+      const blinkMin = both ? Math.min(bl, br) : undefined;
       const m = r.facialTransformationMatrixes?.[0]?.data;
       const pitchDeg = m ? pitchFromMatrix(m) : undefined;
+      const rot = m ? rotationFromMatrix(m) : undefined;
       const dl = score('eyeLookDownLeft');
       const dr = score('eyeLookDownRight');
       const lookDown = dl !== undefined && dr !== undefined ? (dl + dr) / 2 : undefined;
       const faceY = lm[1].y; // 코끝
-      return { t, faceFound: true, ear, earMin, blink, pitchDeg, faceY, lookDown };
+      return { t, faceFound: true, ear, earMin, earMax, blink, blinkMin, pitchDeg, rot, faceY, lookDown };
     },
   };
 }
