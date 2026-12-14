@@ -113,3 +113,23 @@ test('고개가 떨어지며 얼굴이 사라지면 "얼굴 없음" 대신 작�
   expect(errors).toEqual([]);
   await browser.close();
 });
+
+test('운전 기록: "이상함 표시" 후 내보내기 → 측정값·경보·표시·실제 시각이 파일에 들어간다', async () => {
+  const browser = await launchWithVideo('scenario');
+  const { page, errors } = await openApp(browser);
+  await expect.poll(async () => types(await dbg(page)), { timeout: 60_000 }).toContain('ALARM_START');
+  await page.getByRole('button', { name: '여기 이상함 표시' }).click();
+  await page.screenshot({ path: 'test-results/debug-mark.png' });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '측정값 내보내기' }).click()]);
+  const { readFileSync } = await import('node:fs');
+  const data = JSON.parse(readFileSync((await dl.path())!, 'utf8'));
+  console.log('export:', data.samples.length, 'samples', JSON.stringify(data.events.map((e: { type: string; clock: string }) => `${e.type}@${e.clock}`)), JSON.stringify(data.marks));
+  expect(data.samples.length).toBeGreaterThan(30);
+  expect(data.samples.at(-1).rot).toHaveLength(9);
+  expect(data.events.map((e: { type: string }) => e.type)).toContain('ALARM_START');
+  expect(data.marks).toHaveLength(1);
+  expect(Date.parse(data.startedAt)).toBeGreaterThan(Date.now() - 5 * 60_000);
+  expect(data.calibration.baseRot).toHaveLength(9);
+  expect(errors).toEqual([]);
+  await browser.close();
+});

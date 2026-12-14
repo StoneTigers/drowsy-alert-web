@@ -1,5 +1,6 @@
 // 순수 상태 기계: (상태, 측정값) → (새 상태, 이벤트). DOM/오디오/시계 호출 금지. 시간은 sample.t만 쓴다.
 import type { Config } from './config';
+import { headAngles, median } from './metrics';
 import type { AlarmReason, Calibration, DetectorEvent, Sample, Status } from './types';
 
 export interface DetectorState {
@@ -17,10 +18,16 @@ export interface DetectorState {
   lastEyeSignalAt: number | null; // 깜빡임처럼 눈 신호가 마지막으로 변한 시각 (선글라스 판정)
   eyesUnreadable: boolean;
 
+  pitchHist: { t: number; d: number }[]; // 최근 filterMs 동안의 고개 앞뒤 각도(보정 대비, 부호 있음)
+  headPitch: number | null; // 흔들림을 걸러낸 고개 앞뒤 각도 (화면 표시·판정용)
+  headYaw: number | null; // 보정 대비 좌우로 돌린 각도
+  turned: boolean; // 지금 옆을 보는 중 (|yaw| ≥ turnYawDeg)
   nodSince: number | null;
+  nodLastHigh: number; // 이번 숙임에서 마지막으로 deltaDeg 이상이던 시각 (꾸벅 길이)
   nodAlarm: boolean;
   tiltSince: number | null; // tiltDeg 이상 기운 시작 시각
   tiltNotice: boolean; // 화면 '고개 기울어짐'
+  tiltNoticed: boolean; // 이번 기울어짐에서 작은 소리를 이미 냈는지
   tiltAlarm: boolean;
   nodBlips: number[]; // 꾸벅(짧게 떨어졌다 듦)이 끝난 시각들
   recalSuggested: boolean; // 이번 고개 이탈 동안 재보정 권유를 이미 했는지
@@ -35,7 +42,7 @@ export interface DetectorState {
   faceMissing: boolean;
   lostAfterDrop: boolean; // 고개가 떨어지는 징후 직후에 얼굴을 놓쳤는지
   dropNotice: boolean;
-  recent: { t: number; closed: boolean; pitchDelta: number; faceY?: number }[]; // 얼굴이 보인 최근 프레임
+  recent: { t: number; closed: boolean; pitchDelta: number; rawPitch: number; faceY?: number; turned: boolean }[]; // 얼굴이 보인 최근 프레임
   faceNotice: boolean;
   faceAlarm: boolean;
 
@@ -60,10 +67,16 @@ export function initialState(): DetectorState {
     repeatAlarm: false,
     lastEyeSignalAt: null,
     eyesUnreadable: false,
+    pitchHist: [],
+    headPitch: null,
+    headYaw: null,
+    turned: false,
     nodSince: null,
+    nodLastHigh: 0,
     nodAlarm: false,
     tiltSince: null,
     tiltNotice: false,
+    tiltNoticed: false,
     tiltAlarm: false,
     nodBlips: [],
     recalSuggested: false,
@@ -91,9 +104,20 @@ export function effectiveBlinkThreshold(cal: Calibration, cfg: Config): number {
   return Math.min(cfg.blinkThresholdMax, Math.max(cfg.blinkThreshold, cal.baseBlink + cfg.blinkMargin));
 }
 
+/** 보정 대비 고개 앞뒤 각도(부호 있음)와 좌우 각도. 얼굴 방향(rot)이 있으면 보정 자세 기준, 없으면 예전 방식(pitch 차이) */
+export function headOf(s: Sample, cal: Calibration): { pitch?: number; yawDeg?: number } {
+  if (!s.faceFound) return {};
+  if (s.rot && cal.baseRot) {
+    const a = headAngles(cal.baseRot, s.rot);
+    return { pitch: a.pitchDeg, yawDeg: a.yawDeg };
+  }
+  if (s.pitchDeg !== undefined) return { pitch: s.pitchDeg - cal.basePitch };
+  return {};
+}
+
 export function step(
   prev: DetectorState,
-  s: Sample,
+  input: Sample,
   cal: Calibration,
   cfg: Config,
 ): { state: DetectorState; events: DetectorEvent[] } {
@@ -105,8 +129,27 @@ export function step(
     closures: prev.closures,
   };
   const ev: DetectorEvent[] = [];
-  const t = s.t;
+  const t = input.t;
   if (st.lastFaceAt === null) st.lastFaceAt = t;
+
+  // ---- 고개 방향: 흔들림 거르기 + 옆을 보는 중인지 ----
+  const head = headOf(input, cal);
+  const rawPitch = head.pitch !== undefined ? Math.abs(head.pitch) : undefined;
+  if (input.faceFound) {
+    st.headYaw = head.yawDeg ?? null;
+    st.turned = head.yawDeg !== undefined && Math.abs(head.yawDeg) >= cfg.head.turnYawDeg;
+  }
+  if (head.pitch !== undefined) {
+    // 부호 있는 값의 중앙값: 거치대가 위아래로 떨리면 +/-가 섞여 0 근처로 모인다
+    st.pitchHist = [...st.pitchHist.filter((h) => t - h.t < cfg.head.filterMs), { t, d: head.pitch }];
+    st.headPitch = Math.abs(median(st.pitchHist.map((h) => h.d)));
+  }
+  // 옆을 보면 먼 쪽 눈이 코에 가려 감긴 것처럼 보인다: 더 잘 보이는 눈(더 뜬 쪽, blink 작은 쪽)으로 판단한다.
+  // 두 눈이 다 감기면 그대로 잡는다 (놓치지 않기 우선).
+  const s: Sample =
+    input.faceFound && st.turned
+      ? { ...input, ear: input.earMax ?? input.ear, earMin: undefined, blink: input.blinkMin ?? input.blink }
+      : input;
 
   // ---- 얼굴 놓침 ----
   if (s.faceFound) {
@@ -255,44 +298,70 @@ export function step(
       {
         t,
         closed: st.eyesClosed,
-        pitchDelta: s.pitchDeg !== undefined ? Math.abs(s.pitchDeg - cal.basePitch) : 0,
+        pitchDelta: rawPitch !== undefined ? (st.headPitch as number) : 0,
+        rawPitch: rawPitch ?? 0,
         faceY: s.faceY,
+        turned: st.turned,
       },
     ];
   }
-  if (s.faceFound && s.pitchDeg !== undefined) {
+  if (rawPitch !== undefined && st.headPitch !== null) {
     const n = cfg.headNod;
-    const delta = Math.abs(s.pitchDeg - cal.basePitch);
-    // 크게 기울어짐: 20도 1초 → 큰 경보
-    if (delta >= n.deltaDeg) {
-      if (st.nodSince === null) st.nodSince = t;
-      if (t - st.nodSince >= n.holdMs) st.nodAlarm = true;
-      if (!st.recalSuggested && t - st.nodSince >= cfg.recalSuggestMs) {
-        st.recalSuggested = true;
-        ev.push({ type: 'RECAL_SUGGEST', t });
-      }
-    } else if (delta < n.releaseDeg) {
+    // 판정은 흔들림을 걸러낸 값(최근 filterMs 중앙값)으로 한다.
+    const delta = st.headPitch;
+    // 걸러낸 값은 filterMs/2쯤 늦게 넘어가므로, 시간은 실제로 그 각도를 넘기 시작한 프레임부터 잰다 (경보가 늦어지지 않게)
+    const since = (th: number) => st.pitchHist.find((h) => Math.abs(h.d) >= th)?.t ?? t;
+    // 고개를 들면 경보·주의 표시는 빨리 끈다: 실제 값이 releaseMs 넘게 계속 해제 각도 안이면 (걸러낸 값을 기다리지 않음).
+    // 단, 시간 재기는 걸러낸 값이 해제 각도 안으로 들어올 때만 처음부터: 흔들림으로 잠깐 튄 값에 타이머가 리셋되지 않게.
+    const quickDown = (th: number) => {
+      const lastHigh = [...st.pitchHist].reverse().find((h) => Math.abs(h.d) >= th);
+      return lastHigh === undefined || t - lastHigh.t >= cfg.head.releaseMs;
+    };
+    // 크게 기울어짐: 12도 1초 → 큰 경보
+    if (delta < n.releaseDeg) {
       if (st.nodSince !== null) {
-        const dur = t - st.nodSince;
+        const dur = st.nodLastHigh - st.nodSince;
         if (dur >= n.blipMinMs && dur < n.holdMs) st.nodBlips = [...st.nodBlips, t];
       }
       st.nodSince = null;
       st.nodAlarm = false;
+    } else if (delta >= n.deltaDeg && st.nodSince === null) {
+      st.nodSince = since(n.deltaDeg);
+      st.nodLastHigh = t;
     }
-    // 조금 기울어진 채 유지: 12도 1초 → 화면 표시 + 작은 소리, 3초 → 큰 경보
-    if (delta >= n.tiltDeg) {
-      st.tiltSince ??= t;
-      const dur = t - st.tiltSince;
-      if (!st.tiltNotice && dur >= n.tiltNoticeMs) {
-        st.tiltNotice = true;
-        if (!st.nodAlarm && !st.alarmOn) ev.push({ type: 'NOD_NOTICE', t });
+    if (st.nodSince !== null) {
+      if (rawPitch >= n.deltaDeg) st.nodLastHigh = t;
+      if (quickDown(n.releaseDeg)) st.nodAlarm = false;
+      else if (delta >= n.deltaDeg && t - st.nodSince >= n.holdMs) st.nodAlarm = true;
+      if (!st.recalSuggested && t - st.nodSince >= cfg.recalSuggestMs) {
+        st.recalSuggested = true;
+        ev.push({ type: 'RECAL_SUGGEST', t });
       }
-      if (dur >= (st.eyesUnreadable ? cfg.eyesUnreadable.tiltAlarmMs : n.tiltAlarmMs)) st.tiltAlarm = true;
-    } else if (delta < n.tiltReleaseDeg) {
+    }
+    // 조금 기울어진 채 유지: 10도 1초 → 화면 표시 + 작은 소리, 3초 → 큰 경보
+    if (delta < n.tiltReleaseDeg) {
       st.tiltSince = null;
       st.tiltNotice = false;
+      st.tiltNoticed = false;
       st.tiltAlarm = false;
       st.recalSuggested = false;
+    } else if (delta >= n.tiltDeg && st.tiltSince === null) {
+      st.tiltSince = since(n.tiltDeg);
+    }
+    if (st.tiltSince !== null) {
+      if (quickDown(n.tiltReleaseDeg)) {
+        st.tiltNotice = false;
+        st.tiltAlarm = false;
+      } else if (delta >= n.tiltDeg) {
+        const dur = t - st.tiltSince;
+        if (dur >= n.tiltNoticeMs) {
+          st.tiltNotice = true;
+          // 작은 소리는 한 번 기울 때 한 번만
+          if (!st.tiltNoticed && !st.nodAlarm && !st.alarmOn) ev.push({ type: 'NOD_NOTICE', t });
+          st.tiltNoticed = true;
+        }
+        if (dur >= (st.eyesUnreadable ? cfg.eyesUnreadable.tiltAlarmMs : n.tiltAlarmMs)) st.tiltAlarm = true;
+      }
     }
   }
 
@@ -357,7 +426,14 @@ function droppedBeforeLoss(st: DetectorState, lastFaceAt: number, cfg: Config): 
   const d = cfg.headDrop;
   const rs = st.recent.filter((r) => lastFaceAt - r.t <= d.windowMs);
   if (rs.length === 0) return false;
+  // 옆을 보다가(차선 변경·좌회전) 얼굴을 놓친 건 고개가 떨어진 게 아니다. 오래 안 보이면 원래대로 안내·큰 경보.
+  if (rs[rs.length - 1].turned) return false;
   if (rs.some((r) => r.closed || r.pitchDelta >= d.pitchDeg)) return true;
+  // 걸러낸 각도가 아직 못 따라온 빠른 떨굼: 실제 각도가 놓치기 직전까지 pitchHoldMs 넘게 계속 기울어 있었으면.
+  // (거치대가 털려 1~4프레임 튄 값은 여기 안 걸린다)
+  let i = rs.length - 1;
+  while (i >= 0 && rs[i].rawPitch >= d.pitchDeg) i--;
+  if (i < rs.length - 1 && rs[rs.length - 1].t - rs[i + 1].t >= d.pitchHoldMs) return true;
   const ys = rs.map((r) => r.faceY).filter((y): y is number => y !== undefined);
   if (ys.length === 0) return false;
   const last = ys[ys.length - 1];

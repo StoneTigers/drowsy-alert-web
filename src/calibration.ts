@@ -1,5 +1,5 @@
 import type { Config } from './config';
-import { median } from './metrics';
+import { median, medianRotation } from './metrics';
 import type { Calibration, Sample } from './types';
 
 export type CalibrationResult =
@@ -22,6 +22,7 @@ export function computeCalibration(samples: readonly Sample[], cfg: Config): Cal
   const openEAR = median(faces.map((s) => s.ear as number));
   if (!(openEAR >= cfg.calibration.minOpenEAR)) return { ok: false, reason: 'eyes-closed' };
   const pitches = faces.filter((s) => s.pitchDeg !== undefined).map((s) => s.pitchDeg as number);
+  const rots = faces.filter((s) => s.rot !== undefined).map((s) => s.rot as number[]);
   const blinks = faces.filter((s) => s.blink !== undefined).map((s) => s.blink as number);
   return {
     ok: true,
@@ -29,6 +30,7 @@ export function computeCalibration(samples: readonly Sample[], cfg: Config): Cal
       openEAR,
       basePitch: pitches.length ? median(pitches) : 0,
       baseBlink: blinks.length ? median(blinks) : 0,
+      ...(rots.length ? { baseRot: medianRotation(rots) } : {}),
     },
   };
 }
