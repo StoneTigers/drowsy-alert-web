@@ -25,7 +25,7 @@ const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
 const ALARM_SUB: Record<AlarmReason, string> = {
   eyes: '눈이 자꾸 감겨요',
   nod: '고개가 떨어졌어요',
-  face: '얼굴이 3.5초 넘게 안 보여요',
+  face: '얼굴이 계속 안 보여요',
 };
 
 let current: Status | null = null;
@@ -65,8 +65,12 @@ export function showBreakCard(show: boolean, byNods = false) {
 
 /** 평소(보정) 대비 고개 기울기. 숫자를 보여 줘서 실제로 각도가 잡히는지 사람이 확인할 수 있게 한다. */
 export function setTilt(deg: number | undefined, tiltDeg: number) {
-  $('tilt').textContent =
-    deg === undefined ? '고개 기울기 -' : `고개 기울기 ${Math.round(deg)}° (${tiltDeg}° 넘게 1초면 알림)`;
+  $('tilt').textContent = deg === undefined ? '고개 기울기 -' : `고개 기울기 ${Math.round(deg)}° (${tiltDeg}° 넘으면 살펴요)`;
+}
+
+/** 편안 모드에서 졸음 기미가 보여 꼼꼼히 살피는 중임을 알린다 */
+export function showWatching(show: boolean) {
+  $('watch').hidden = !show;
 }
 
 export function showRecalCard(show: boolean) {

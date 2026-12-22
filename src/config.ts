@@ -7,7 +7,55 @@ export const SENSITIVITY_LABEL: Record<Sensitivity, string> = {
   low: '둔감',
 };
 
+/** 알림 방식: calm = 평소엔 조용히(기본), careful = 예전처럼 항상 꼼꼼히 */
+export type AlertMode = 'calm' | 'careful';
+
+export const ALERT_MODE_LABEL: Record<AlertMode, string> = {
+  calm: '편안하게',
+  careful: '꼼꼼하게',
+};
+
+/**
+ * 편안 모드 (v1.0, PRD 6.8): 졸지 않는 사람에게는 조용하고, 졸음 기미가 보이면 그때부터 꼼꼼히.
+ * - 졸음 기미가 없을 때는 아래의 느슨한 기준을 쓴다. 완전히 감긴 눈 1초 큰 경보는 그대로.
+ * - 약한 기미(느린 깜빡임·눈 감고 꾸벅은 1, 반쯤 감긴 눈·하품은 minorWeight)가 evidenceWindowMs 안에 합쳐서 evidenceCount 이상,
+ *   또는 강한 기미(1초 넘는 진짜 눈 감김, 고개 떨어짐) 1번이면 watchMs 동안 예전 기준(꼼꼼)으로 돌아간다.
+ */
+export interface CalmConfig {
+  watchMs: number;
+  evidenceCount: number;
+  evidenceWindowMs: number;
+  /** 하품, 반쯤 감긴 눈은 깨어 있을 때도 흔해서 무게를 이만큼만 준다 (느린 깜빡임, 눈 감고 꾸벅은 1) */
+  minorWeight: number;
+  /** '까닭이 있는 감김'(시선 아래, 웃음·하품, 가벼운 찡그림, 한쪽 눈만): 화면 '주의' 시각(소리 없음) / 큰 경보 시각 */
+  softCautionMs: number;
+  softAlarmMs: number;
+  /** 이보다 짧은 감김은 그냥 깜빡임: 깜빡이는 순간 얼굴을 놓쳐도(고개 돌리며 깜빡임) 감김이 이어진 것으로 보지 않는다 */
+  blinkMs: number;
+  /**
+   * 웃음(mouthSmile 평균), 하품(jawOpen) 기준. 실제 기준은 max(이 값, 보정 때 평소 값 + margin):
+   * 입꼬리가 원래 올라간 얼굴(평소 smile 0.9)을 '웃는 중'으로 보지 않는다.
+   */
+  smile: number;
+  smileMargin: number;
+  yawnJaw: number;
+  yawnMargin: number;
+  yawnMinMs: number;
+  /**
+   * 눈을 뜬 채 고개만 기울었을 때(tiltDeg 이상): 작은 소리 / 큰 경보 시각.
+   * 단 deepDeg(측정값) 넘게 푹 숙이면 예전 기준(1초) 그대로.
+   */
+  tiltChimeMs: number;
+  tiltAlarmMs: number;
+  deepDeg: number;
+  /** 얼굴이 그냥 안 보일 때(고개가 떨어진 게 아님): 큰 경보 없이 작은 소리만, 그 뒤 faceRepeatMs마다 */
+  faceChimeMs: number;
+  faceRepeatMs: number;
+}
+
 export interface Config {
+  /** null이면 꼼꼼 모드(예전 동작 그대로) */
+  calm: CalmConfig | null;
   calibration: {
     durationMs: number;
     minFaceRatio: number; // 얼굴이 잡힌 프레임 비율 하한
@@ -88,9 +136,31 @@ const RATIOS: Record<Sensitivity, { close: number; reopen: number }> = {
   low: { close: 0.58, reopen: 0.68 },
 };
 
-export function makeConfig(sensitivity: Sensitivity = 'normal'): Config {
+const CALM: CalmConfig = {
+  watchMs: 180_000,
+  evidenceCount: 2,
+  evidenceWindowMs: 120_000,
+  minorWeight: 0.5,
+  softCautionMs: 1500,
+  softAlarmMs: 2500,
+  blinkMs: 400,
+  smile: 0.5,
+  smileMargin: 0.25,
+  yawnJaw: 0.6,
+  yawnMargin: 0.4,
+  yawnMinMs: 1500,
+  tiltChimeMs: 3500,
+  tiltAlarmMs: 5000,
+  deepDeg: 20,
+  faceChimeMs: 5000,
+  faceRepeatMs: 60_000,
+};
+
+/** mode를 안 주면 꼼꼼 모드(예전 동작). 앱은 기본으로 'calm'을 넘긴다. */
+export function makeConfig(sensitivity: Sensitivity = 'normal', mode: AlertMode = 'careful'): Config {
   const r = RATIOS[sensitivity];
   return {
+    calm: mode === 'calm' ? { ...CALM } : null,
     calibration: { durationMs: 10_000, minFaceRatio: 0.6, minSamples: 20, minOpenEAR: 0.15 },
     closeRatio: r.close,
     reopenRatio: r.reopen,

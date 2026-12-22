@@ -49,16 +49,31 @@ export function breakChime() {
   tone(1100, 0.5, 0.4, 'sine', 0.6);
 }
 
-export function startAlarm() {
+/** 부드럽게 시작하는 경보의 소리 크기: 처음 RAMP_PULSES번(약 1.7초)에 걸쳐 작게 시작해 끝까지 커진다 */
+const RAMP_PULSES = 4;
+const RAMP_START = 0.3;
+const FULL = 0.9;
+
+/**
+ * 큰 경보. gentle이면 작게 시작해 약 1.7초 만에 끝까지 커진다 (편안 모드).
+ * 금방 눈을 뜨면 작은 소리만 듣고 끝나고, 계속 감고 있으면 예전과 같은 크기로 울린다. 울리기 시작하는 시각은 같다.
+ */
+export function startAlarm(gentle = false) {
   if (alarmTimer !== null) return;
+  let n = 0;
   const pulse = () => {
-    tone(1000, 0.18, 0.9, 'square', 0);
-    tone(1400, 0.18, 0.9, 'square', 0.2);
+    const k = gentle ? Math.min(1, n / RAMP_PULSES) : 1;
+    const gain = RAMP_START + (FULL - RAMP_START) * k;
+    // 작게 시작할 때는 덜 날카로운 소리로
+    const type: OscillatorType = k < 1 ? 'triangle' : 'square';
+    tone(1000, 0.18, gain, type, 0);
+    tone(1400, 0.18, gain, type, 0.2);
+    n++;
   };
   pulse();
   alarmTimer = window.setInterval(pulse, 420);
   if ('vibrate' in navigator) {
-    navigator.vibrate([400, 150, 400]);
+    navigator.vibrate(gentle ? [150] : [400, 150, 400]);
     vibrateTimer = window.setInterval(() => navigator.vibrate([400, 150, 400]), 1000);
   }
 }
@@ -71,10 +86,10 @@ export function stopAlarm() {
   if ('vibrate' in navigator) navigator.vibrate(0);
 }
 
-export function testSound() {
+export function testSound(gentle = false) {
   softBeep();
   setTimeout(() => {
-    startAlarm();
-    setTimeout(stopAlarm, 1200);
+    startAlarm(gentle);
+    setTimeout(stopAlarm, gentle ? 2600 : 1200);
   }, 600);
 }

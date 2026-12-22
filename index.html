@@ -12,7 +12,7 @@
       <!-- 시작 화면 -->
       <section id="screen-start" class="screen">
         <h1>깨어있개 <span aria-hidden="true">👀</span></h1>
-        <p class="lead">카메라로 눈을 보고, 눈이 감기거나 고개가 떨어지면 소리로 깨워 드려요.</p>
+        <p class="lead">카메라로 눈을 보고, 눈이 감기거나 고개가 떨어지면 소리로 깨워 드려요. 평소에는 조용히 있어요.</p>
         <div class="warn" role="note">
           <strong>안전장치가 아니에요.</strong> 재미로 쓰는 보조 도구예요. 졸리면 반드시 차를 세우고 쉬세요.
         </div>
@@ -29,6 +29,13 @@
             <option value="low">둔감 (덜 울림)</option>
           </select>
         </label>
+        <label class="row">알림 방식
+          <select id="alert-mode">
+            <option value="calm" selected>편안하게 (평소엔 조용히)</option>
+            <option value="careful">꼼꼼하게 (작은 기미에도 울림)</option>
+          </select>
+        </label>
+        <p class="hint" id="mode-hint"></p>
         <div class="row buttons">
           <button id="btn-start" class="primary">시작</button>
           <button id="btn-sound">소리 테스트</button>
@@ -56,6 +63,7 @@
           <div class="meter-line" id="meter-line" title="감김 기준"></div>
         </div>
         <div class="tilt" id="tilt" aria-live="off">고개 기울기 -</div>
+        <div class="watch" id="watch" hidden>졸려 보여서 잠깐 더 꼼꼼히 살피고 있어요</div>
         <div class="row buttons">
           <button id="btn-recal">다시 보정</button>
           <button id="btn-stop">정지</button>
