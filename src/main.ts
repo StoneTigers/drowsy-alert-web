@@ -32,7 +32,7 @@ const urlMode = params.get('mode');
 modeSelect.value =
   urlMode === 'calm' || urlMode === 'careful' ? urlMode : ((localStorage.getItem('alertMode') as AlertMode) ?? 'calm');
 const MODE_HINT: Record<AlertMode, string> = {
-  calm: '내비 보기, 웃기, 뒤돌아보기 같은 평소 행동에는 울리지 않아요. 눈이 1초 넘게 감기면 바로 울리고, 졸린 기미가 보이면 그때부터 3분 동안 꼼꼼히 살펴요.',
+  calm: '내비 보기, 웃기, 뒤돌아보기 같은 평소 행동에는 울리지 않아요. 눈이 1.3초 넘게 감기면 바로 울리고, 졸린 기미가 보이면 그때부터 3분 동안은 1초 만에 울려요.',
   careful: '눈이 가늘어지거나 고개가 조금만 기울어도 바로 알려요. 졸음이 걱정되는 밤길에 좋아요. 대신 안 졸 때도 자주 울릴 수 있어요.',
 };
 const showModeHint = () => ($('mode-hint').textContent = MODE_HINT[modeSelect.value as AlertMode]);

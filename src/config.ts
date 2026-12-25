@@ -27,6 +27,11 @@ export interface CalmConfig {
   evidenceWindowMs: number;
   /** 하품, 반쯤 감긴 눈은 깨어 있을 때도 흔해서 무게를 이만큼만 준다 (느린 깜빡임, 눈 감고 꾸벅은 1) */
   minorWeight: number;
+  /**
+   * 눈이 완전히 감겼을 때 큰 경보까지의 시간 (졸음 기미가 없을 때만. 기미가 보인 뒤 3분과 꼼꼼 모드는 alarmMs 1초 그대로).
+   * 1초~이 시간 사이의 감김은 울리지 않지만 강한 졸음 기미로 쳐서, 눈을 뜬 뒤부터 꼼꼼히 살핀다.
+   */
+  alarmMs: number;
   /** '까닭이 있는 감김'(시선 아래, 웃음·하품, 가벼운 찡그림, 한쪽 눈만): 화면 '주의' 시각(소리 없음) / 큰 경보 시각 */
   softCautionMs: number;
   softAlarmMs: number;
@@ -141,6 +146,7 @@ const CALM: CalmConfig = {
   evidenceCount: 2,
   evidenceWindowMs: 120_000,
   minorWeight: 0.5,
+  alarmMs: 1300,
   softCautionMs: 1500,
   softAlarmMs: 2500,
   blinkMs: 400,

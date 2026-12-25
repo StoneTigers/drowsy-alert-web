@@ -349,11 +349,17 @@ export function step(
       st.openSince = t;
       st.closures = st.closures.map((c, i) => (i === st.closures.length - 1 ? { ...c, end: t } : c));
       // 편안 모드에서 까닭이 있는 감김(웃음, 내리깔기 등)은 느린 깜빡임으로 세지 않는다
-      if (dur >= cfg.slowBlink.minMs && dur < cfg.slowBlink.maxMs) {
+      // 편안 모드(기미 없음)는 큰 경보가 calm.alarmMs라서, 그 전에 뜬 감김(1~1.3초)도 느린 깜빡임으로 센다
+      const lzOpen = loose();
+      const slowMax = lzOpen ? Math.max(cfg.slowBlink.maxMs, lzOpen.alarmMs) : cfg.slowBlink.maxMs;
+      const hardLong = hardMax >= cfg.alarmMs; // 1초 넘게 완전히 감겼다 (울리지는 않았어도)
+      if (dur >= cfg.slowBlink.minMs && dur < slowMax) {
         const hardSlow = hardMax >= cfg.slowBlink.minMs;
-        if (!loose() || hardSlow) st.slowBlinks = [...st.slowBlinks, t];
-        if (hardSlow) weak();
+        if (!lzOpen || hardSlow) st.slowBlinks = [...st.slowBlinks, t];
+        if (hardSlow && !hardLong) weak();
       }
+      // 1초 넘는 진짜 감김은 울리지 않았어도 강한 졸음 기미: 눈을 뜬 지금부터 꼼꼼히 (다음 감김은 1초에 울린다)
+      if (hardLong && !st.alarmEvidenced) strong();
     }
   }
 
@@ -365,7 +371,7 @@ export function step(
     const hard = st.hardSince !== null ? t - st.hardSince : 0;
     st.closedHardMax = Math.max(st.closedHardMax, hard);
     const alarmNow = lz
-      ? hard >= cfg.alarmMs || dur >= lz.softAlarmMs
+      ? hard >= lz.alarmMs || dur >= lz.softAlarmMs
       : dur >= (st.closedGlance ? cfg.glance.alarmMs : cfg.alarmMs);
     const beepByHard = lz ? hard >= cfg.softBeepMs : dur >= cfg.softBeepMs;
     if (!st.softBeeped && beepByHard) {
@@ -374,7 +380,8 @@ export function step(
       if (!alarmNow && !st.dropNotice) ev.push({ type: 'SOFT_BEEP', t });
     }
     if (alarmNow) st.eyeAlarm = true;
-    if (calm && !st.alarmEvidenced && (hard >= cfg.alarmMs || dur >= calm.softAlarmMs)) {
+    // 강한 졸음 기미는 경보가 울리는 순간에 센다 (감김 도중에 꼼꼼 기준으로 바뀌어 1초에 울리지 않게)
+    if (calm && !st.alarmEvidenced && (hard >= (lz ? lz.alarmMs : cfg.alarmMs) || dur >= calm.softAlarmMs)) {
       st.alarmEvidenced = true;
       strong();
     }

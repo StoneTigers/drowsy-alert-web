@@ -135,31 +135,57 @@ describe('[놓치면 안 됨] 편안 모드에서도 진짜 졸음은 잡는다'
     return a === undefined ? undefined : a - T0;
   };
 
-  it('눈이 완전히 감김 1.5초 → 1초에 큰 경보 (예전과 같음)', () => {
-    const segs = [open(3000), shut(1500), open(2000)];
-    expect(at(segs)).toBeGreaterThanOrEqual(1000);
-    expect(at(segs)).toBeLessThanOrEqual(1070);
-    expect(at(segs)).toBe(at(segs, careful));
-    expect(play(line(segs), calm).types).toContain('SOFT_BEEP');
+  // 2026-12-25 사람이 "조금만 더 길게"라고 함 (1.3이라는 값은 Claude 제안): 졸음 기미가 없을 때는 완전한 감김 큰 경보를 1초 → 1.3초로 (꼼꼼 모드와 기미가 보인 뒤 3분은 1초 그대로)
+  it('눈이 완전히 감김 1.8초 → 1.3초에 큰 경보 (꼼꼼 모드는 1초), 0.7초 작은 소리는 그대로', () => {
+    const segs = [open(3000), shut(1800), open(2000)];
+    expect(at(segs)).toBeGreaterThanOrEqual(1300);
+    expect(at(segs)).toBeLessThanOrEqual(1370);
+    expect(at(segs, careful)).toBeLessThanOrEqual(1070);
+    const r = play(line(segs), calm);
+    expect(sounds(r.types)).toEqual(['SOFT_BEEP', 'ALARM_START']);
+    expect(r.events.find((e) => e.type === 'SOFT_BEEP')!.t - T0).toBeLessThanOrEqual(770);
   });
 
-  it('표정값(blink)만 감김이라고 해도, 까닭(시선 아래·웃음)이 없으면 1초', () => {
-    expect(at([open(3000), open(1500, { ear: 0.25, blink: 0.9 }), open(2000)])).toBeLessThanOrEqual(1070);
+  it('1.15초 감김 → 큰 경보 없음(작은 소리만). 대신 강한 졸음 기미: 눈을 뜬 뒤부터 꼼꼼 모드', () => {
+    const r = play(line([open(3000), shut(1150), open(3000)]), calm);
+    expect(r.types).toEqual(['SOFT_BEEP', 'WATCH_START']);
+    const watch = r.events.find((e) => e.type === 'WATCH_START')!.t;
+    expect(watch - T0).toBeGreaterThanOrEqual(1150); // 감김 도중에 바뀌어 1초에 울리지 않는다
+  });
+
+  it('1.15초 감김이 한 번 있은 뒤에는 다음 감김이 1초에 울린다', () => {
+    const segs = [open(3000), shut(1150), ...awake(8000), open(1000), shut(1500), open(2000)];
+    const samples = line(segs);
+    const t2 = line(segs.slice(0, -2)).at(-1)!.t + 33;
+    const a = play(samples, calm).events.filter((e) => e.type === 'ALARM_START');
+    expect(a.length).toBe(1);
+    expect(a[0].t - t2).toBeLessThanOrEqual(1070);
+  });
+
+  it('1.15초 감김도 느린 깜빡임으로 센다: 1.15초 1번 + 0.6초 3번(60초 안) → 휴식 권고', () => {
+    const slow = [...awake(8000), open(500), shut(600)];
+    const r = play(line([open(3000), shut(1150), ...slow, ...slow, ...slow, open(3000)]), calm);
+    expect(r.types).toContain('BREAK_SUGGEST');
+    expect(r.types).not.toContain('ALARM_START');
+  });
+
+  it('표정값(blink)만 감김이라고 해도, 까닭(시선 아래·웃음)이 없으면 진짜 감김 기준(1.3초)', () => {
+    expect(at([open(3000), open(1800, { ear: 0.25, blink: 0.9 }), open(2000)])).toBeLessThanOrEqual(1370);
   });
 
   it('고개를 숙이며 눈이 감김 → 1초 (고개 판정이 느슨해져도 눈이 먼저)', () => {
     expect(at([open(3000), shut(2000, { pitchDeg: 15 }), open(2000)])).toBeLessThanOrEqual(1070);
   });
 
-  it('내리깔다가 완전히 감기면 그때부터 1초 기준', () => {
+  it('내리깔다가 완전히 감기면 그때부터 1.3초 기준', () => {
     const a = at([open(3000), open(800, { ear: 0.17, blink: 0.5, lookDown: 0.7 }), shut(1500, { lookDown: 0.7 }), open(2000)]);
-    expect(a).toBeGreaterThanOrEqual(1800);
-    expect(a).toBeLessThanOrEqual(1870);
+    expect(a).toBeGreaterThanOrEqual(2100);
+    expect(a).toBeLessThanOrEqual(2170);
   });
 
-  it('웃는 얼굴이라도 눈이 완전히 감기면(평소의 30%) 1초에 큰 경보', () => {
+  it('웃는 얼굴이라도 눈이 완전히 감기면(평소의 30%) 진짜 감김 기준(1.3초)에 큰 경보', () => {
     const segs = [open(3000), open(2000, { ear: 0.09, blink: 0.8, smile: 0.75 }), open(2000)];
-    expect(at(segs)).toBeLessThanOrEqual(1070);
+    expect(at(segs)).toBeLessThanOrEqual(1370);
   });
 
   it('입꼬리가 원래 올라간 얼굴(보정 때 smile 0.9)은 웃는 중으로 보지 않는다: 가늘어진 눈 3초 → 2.5초에 큰 경보', () => {
@@ -224,8 +250,8 @@ describe('[놓치면 안 됨] 편안 모드에서도 진짜 졸음은 잡는다'
     expect(alarmAt(r.events)! - 4300).toBeLessThanOrEqual(3570);
   });
 
-  it('눈 감은 채 얼굴을 놓쳐도 감김 시간은 흐른다 → 1초', () => {
-    expect(at([open(3000), shut(600), { ms: 2000, face: false }, open(2000)])).toBeLessThanOrEqual(1070);
+  it('눈 감은 채 얼굴을 놓쳐도 감김 시간은 흐른다 → 1.3초', () => {
+    expect(at([open(3000), shut(600), { ms: 2000, face: false }, open(2000)])).toBeLessThanOrEqual(1370);
   });
 
   it('0.9초 감김이 10초 안에 3번 → 큰 경보', () => {
@@ -240,8 +266,9 @@ describe('[놓치면 안 됨] 편안 모드에서도 진짜 졸음은 잡는다'
 
   for (const iv of [30, 80, 150]) {
     it(`프레임 간격 ${iv}ms에서도 같은 결과`, () => {
-      const full = play(line([open(3000), shut(1500), open(2000)], iv), calm);
-      expect(alarmAt(full.events)! - T0).toBeLessThanOrEqual(1000 + iv * 2);
+      const full = play(line([open(3000), shut(1800), open(2000)], iv), calm);
+      expect(alarmAt(full.events)! - T0).toBeGreaterThanOrEqual(1300);
+      expect(alarmAt(full.events)! - T0).toBeLessThanOrEqual(1300 + iv * 2);
       const laugh = play(line([open(3000), open(2200, { ear: 0.15, blink: 0.55, smile: 0.75 }), open(3000)], iv), calm);
       expect(laugh.types).not.toContain('ALARM_START');
     });
@@ -274,8 +301,9 @@ describe('졸음 기미가 보이면 꼼꼼히 살핀다 (예전 기준으로 �
     expect(play(line([...drowsy, { ms: 4000, face: false }, open(3000)]), calm).types).toContain('ALARM_START');
   });
 
-  it('큰 눈 경보(1초 넘는 감김) 한 번이면 바로 꼼꼼 모드', () => {
-    const r = play(line([open(3000), shut(1300), open(3000)]), calm);
+  it('큰 눈 경보(1.3초 넘는 감김) 한 번이면 바로 꼼꼼 모드', () => {
+    const r = play(line([open(3000), shut(1600), open(3000)]), calm);
+    expect(r.types).toContain('ALARM_START');
     expect(r.watched).toBe(true);
   });
 
@@ -409,13 +437,13 @@ describe('깨어 있는 운전 30분 (평소 행동이 15~40초마다 하나씩)
     expect(before).toBeGreaterThan(50); // 이 데이터가 실제로 예전 기준의 헛경보를 재현하는지
   });
 
-  it('같은 30분 중간에 진짜 졸음(1.5초 감김)이 오면 1초에 큰 경보', () => {
+  it('같은 30분 중간에 진짜 졸음(1.5초 감김)이 오면 1.3초에 큰 경보', () => {
     const segs = [...awakeDrive(10, 7), open(3000), shut(1500), open(3000)];
     const samples = line(segs, 50);
     const t0 = line(segs.slice(0, -2), 50).at(-1)!.t + 50; // 감김이 시작되는 프레임
     const r = play(samples, calm);
     const a = r.events.filter((e) => e.type === 'ALARM_START').map((e) => e.t);
     expect(a.length).toBe(1);
-    expect(a[0] - t0).toBeLessThanOrEqual(1150);
+    expect(a[0] - t0).toBeLessThanOrEqual(1450);
   });
 });
