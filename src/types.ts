@@ -12,6 +12,8 @@ export interface Sample {
   rot?: number[];
   faceY?: number; // 얼굴(코끝) 세로 위치, 0=화면 위 1=화면 아래
   lookDown?: number; // 시선이 아래로 향한 정도 eyeLookDownLeft/Right 평균 (0~1)
+  smile?: number; // 웃는 정도 mouthSmileLeft/Right 평균 (0~1). 웃으면 눈이 가늘어진다
+  jawOpen?: number; // 입 벌린 정도 (0~1). 하품
 }
 
 export interface Calibration {
@@ -20,13 +22,17 @@ export interface Calibration {
   /** 보정 때 얼굴 방향 (Sample.rot 형식). 있으면 고개 각도를 이 자세 기준으로 잰다 */
   baseRot?: number[];
   baseBlink: number;
+  /** 보정 때 평소 웃는 정도·입 벌린 정도 (입꼬리가 원래 올라간 얼굴을 '웃는 중'으로 보지 않게). 없으면 0 */
+  baseSmile?: number;
+  baseJaw?: number;
 }
 
 export type AlarmReason = 'eyes' | 'nod' | 'face';
 
 export type DetectorEvent =
   | { type: 'SOFT_BEEP'; t: number }
-  | { type: 'ALARM_START'; t: number; reason: AlarmReason }
+  /** gentle: 편안 모드에서 졸음 기미 없이 처음 울리는 경보 → 작게 시작해 커진다 */
+  | { type: 'ALARM_START'; t: number; reason: AlarmReason; gentle?: boolean }
   | { type: 'ALARM_STOP'; t: number }
   | { type: 'BREAK_SUGGEST'; t: number; slowBlinks: number; nodBlips: number }
   | { type: 'NOD_NOTICE'; t: number }
@@ -35,6 +41,8 @@ export type DetectorEvent =
   | { type: 'HEAD_DROP_NOTICE'; t: number }
   | { type: 'HALF_CLOSED_NOTICE'; t: number }
   | { type: 'RECAL_SUGGEST'; t: number }
-  | { type: 'FACE_BACK'; t: number };
+  | { type: 'FACE_BACK'; t: number }
+  /** 편안 모드에서 졸음 기미가 쌓여 꼼꼼히 살피기 시작 (소리 없음) */
+  | { type: 'WATCH_START'; t: number };
 
 export type Status = 'normal' | 'noeyes' | 'nod' | 'halfclosed' | 'caution' | 'alarm' | 'noface' | 'headdrop';

@@ -27,11 +27,12 @@ async function launchWithVideo(name: string): Promise<Browser> {
 
 const dbg = (p: Page) => p.evaluate(() => (window as unknown as { __debug: Dbg }).__debug);
 
-async function openApp(browser: Browser, calibMs = 3000) {
+/** mode: 예전부터 있던 테스트는 '꼼꼼하게'(예전 동작), 새 테스트는 앱 기본값인 '편안하게' */
+async function openApp(browser: Browser, calibMs = 3000, mode: 'calm' | 'careful' = 'careful') {
   const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`/?debug=1&calibMs=${calibMs}`);
+  await page.goto(`/?debug=1&calibMs=${calibMs}&mode=${mode}`);
   await page.getByRole('button', { name: '시작' }).click();
   return { page, errors };
 }
@@ -132,4 +133,55 @@ test('운전 기록: "이상함 표시" 후 내보내기 → 측정값·경보·
   expect(data.calibration.baseRot).toHaveLength(9);
   expect(errors).toEqual([]);
   await browser.close();
+});
+
+// ---- 편안 모드 (앱 기본값, PRD 6.8) ----
+test('편안 모드: 얼굴만 6초 사라짐 → 화면 안내 + 작은 소리 한 번, 큰 경보 없음', async () => {
+  const browser = await launchWithVideo('lookaway');
+  const { page, errors } = await openApp(browser, 3000, 'calm');
+  await expect.poll(async () => (await dbg(page)).phase, { timeout: 45_000 }).toBe('monitor');
+  await expect.poll(async () => (await dbg(page)).status, { timeout: 30_000, intervals: [100] }).toBe('noface');
+  await expect(page.getByText('얼굴이 안 보여요')).toBeVisible();
+  await page.screenshot({ path: 'test-results/calm-noface.png' });
+  await expect.poll(async () => types(await dbg(page)), { timeout: 20_000 }).toContain('FACE_BACK');
+  const d = await dbg(page);
+  console.log('calm lookaway events:', types(d).join(' '));
+  expect(types(d)).toContain('FACE_LOST_NOTICE');
+  expect(types(d)).not.toContain('ALARM_START');
+  expect(errors).toEqual([]);
+  await browser.close();
+});
+
+test('꼼꼼 모드: 같은 영상에서 큰 경보(예전 동작)', async () => {
+  const browser = await launchWithVideo('lookaway');
+  const { page } = await openApp(browser, 3000, 'careful');
+  await expect.poll(async () => types(await dbg(page)), { timeout: 60_000 }).toContain('ALARM_START');
+  await browser.close();
+});
+
+test('편안 모드: 2초 눈 감김은 그대로 큰 경보(작게 시작) → 그 뒤 "꼼꼼히 살피는 중" 표시', async () => {
+  const browser = await launchWithVideo('scenario');
+  const { page, errors } = await openApp(browser, 3000, 'calm');
+  await expect.poll(async () => (await dbg(page)).phase, { timeout: 45_000 }).toBe('monitor');
+  await expect.poll(async () => types(await dbg(page)), { timeout: 60_000, intervals: [200] }).toContain('ALARM_STOP');
+  const d = await dbg(page);
+  console.log('calm scenario events:', JSON.stringify(d.events));
+  const first = d.events.find((e) => e.type === 'ALARM_START') as { reason?: string; gentle?: boolean };
+  expect(first.reason).toBe('eyes');
+  expect(first.gentle).toBe(true);
+  expect(types(d)).toContain('WATCH_START');
+  await expect(page.getByText('잠깐 더 꼼꼼히 살피고 있어요')).toBeVisible();
+  await page.screenshot({ path: 'test-results/calm-watching.png' });
+  expect(errors).toEqual([]);
+  await browser.close();
+});
+
+test('시작 화면: 알림 방식 기본값은 "편안하게", 바꾸면 설명이 바뀐다', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 860 });
+  await page.goto('/');
+  await expect(page.locator('#alert-mode')).toHaveValue('calm');
+  await expect(page.locator('#mode-hint')).toContainText('평소 행동에는 울리지 않아요');
+  await page.screenshot({ path: 'test-results/start-calm.png', fullPage: true });
+  await page.locator('#alert-mode').selectOption('careful');
+  await expect(page.locator('#mode-hint')).toContainText('자주 울릴 수 있어요');
 });

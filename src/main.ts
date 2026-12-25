@@ -1,12 +1,23 @@
 import { breakChime, softBeep, startAlarm, startSoftRepeat, stopAlarm, stopSoftRepeat, testSound, unlockAudio } from './alerts';
 import { CALIBRATION_MESSAGE, computeCalibration } from './calibration';
 import { startCamera, stopCamera } from './camera';
-import { makeConfig, type Config, type Sensitivity } from './config';
+import { makeConfig, type AlertMode, type Config, type Sensitivity } from './config';
 import * as debug from './debug';
-import { initialState, perclos, statusOf, step, type DetectorState } from './detector';
+import { initialState, isWatching, perclos, statusOf, step, type DetectorState } from './detector';
 import { createLandmarker, type Landmarker } from './landmarker';
 import type { Calibration, DetectorEvent, Sample } from './types';
-import { $, setCalibProgress, setMeter, setStatus, setTilt, showBreakCard, showError, showRecalCard, showScreen } from './ui';
+import {
+  $,
+  setCalibProgress,
+  setMeter,
+  setStatus,
+  setTilt,
+  showBreakCard,
+  showError,
+  showRecalCard,
+  showScreen,
+  showWatching,
+} from './ui';
 import { keepScreenOn, releaseScreen } from './wakelock';
 
 type Phase = 'start' | 'loading' | 'calib' | 'monitor' | 'paused';
@@ -15,7 +26,19 @@ const params = new URLSearchParams(location.search);
 const sensSelect = $<HTMLSelectElement>('sensitivity');
 sensSelect.value = (localStorage.getItem('sensitivity') as Sensitivity) ?? 'normal';
 
-let cfg: Config = makeConfig(sensSelect.value as Sensitivity);
+// 알림 방식: 기본은 '편안하게'. 주소에 ?mode=careful 을 붙이면 그 한 번만 꼼꼼하게 (테스트용)
+const modeSelect = $<HTMLSelectElement>('alert-mode');
+const urlMode = params.get('mode');
+modeSelect.value =
+  urlMode === 'calm' || urlMode === 'careful' ? urlMode : ((localStorage.getItem('alertMode') as AlertMode) ?? 'calm');
+const MODE_HINT: Record<AlertMode, string> = {
+  calm: '내비 보기, 웃기, 뒤돌아보기 같은 평소 행동에는 울리지 않아요. 눈이 1.3초 넘게 감기면 바로 울리고, 졸린 기미가 보이면 그때부터 3분 동안은 1초 만에 울려요.',
+  careful: '눈이 가늘어지거나 고개가 조금만 기울어도 바로 알려요. 졸음이 걱정되는 밤길에 좋아요. 대신 안 졸 때도 자주 울릴 수 있어요.',
+};
+const showModeHint = () => ($('mode-hint').textContent = MODE_HINT[modeSelect.value as AlertMode]);
+showModeHint();
+
+let cfg: Config = makeConfig(sensSelect.value as Sensitivity, modeSelect.value as AlertMode);
 // 테스트용: ?debug=1&calibMs=3000 으로 보정 시간을 줄일 수 있다 (디버그 모드에서만)
 if (debug.DEBUG && params.get('calibMs')) cfg.calibration.durationMs = Number(params.get('calibMs'));
 
@@ -71,6 +94,7 @@ function handle(e: DetectorEvent) {
       break;
     case 'ALARM_START':
       stopSoftRepeat();
+      // 소리는 나중에 따로 정하기로 해서(2026-12-25) 지금은 예전 소리 그대로. 작게 시작하는 소리는 startAlarm(e.gentle === true)로 켤 수 있다
       startAlarm();
       break;
     case 'ALARM_STOP':
@@ -115,6 +139,8 @@ function onFrame() {
     setStatus(st, st === 'alarm' && alarmReason?.type === 'ALARM_START' ? alarmReason.reason : undefined);
     setMeter(s.ear !== undefined ? s.ear / calibration.openEAR : undefined, cfg.closeRatio);
     setTilt(s.faceFound ? (det.headPitch ?? undefined) : undefined, cfg.headNod.tiltDeg);
+    showWatching(isWatching(det, now));
+    debug.info.watching = isWatching(det, now);
     debug.render({
       openEAR: calibration.openEAR.toFixed(3),
       closeAt: (calibration.openEAR * cfg.closeRatio).toFixed(3),
@@ -199,11 +225,19 @@ $('btn-mark').addEventListener('click', () => {
   debug.mark(performance.now());
   debug.render({});
 });
+function remakeConfig() {
+  const d = cfg.calibration.durationMs;
+  cfg = makeConfig(sensSelect.value as Sensitivity, modeSelect.value as AlertMode);
+  cfg.calibration.durationMs = d;
+}
 sensSelect.addEventListener('change', () => {
   localStorage.setItem('sensitivity', sensSelect.value);
-  const d = cfg.calibration.durationMs;
-  cfg = makeConfig(sensSelect.value as Sensitivity);
-  cfg.calibration.durationMs = d;
+  remakeConfig();
+});
+modeSelect.addEventListener('change', () => {
+  localStorage.setItem('alertMode', modeSelect.value);
+  showModeHint();
+  remakeConfig();
 });
 
 // 탭이 가려지면 카메라가 멈추므로 감시를 멈추고, 돌아오면 상태를 초기화해서 다시 시작

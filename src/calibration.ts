@@ -12,6 +12,11 @@ export const CALIBRATION_MESSAGE: Record<'no-face' | 'eyes-closed' | 'too-few', 
   'too-few': '측정이 부족해요. 다시 해 주세요.',
 };
 
+function medianOf(faces: readonly Sample[], key: 'smile' | 'jawOpen', as: 'baseSmile' | 'baseJaw') {
+  const xs = faces.map((s) => s[key]).filter((x): x is number => x !== undefined);
+  return xs.length ? { [as]: median(xs) } : {};
+}
+
 /** 보정 구간의 샘플로 평소 눈 뜬 정도와 고개 각도를 구한다. 중앙값이라 깜빡임 몇 번은 영향이 거의 없다. */
 export function computeCalibration(samples: readonly Sample[], cfg: Config): CalibrationResult {
   if (samples.length < cfg.calibration.minSamples) return { ok: false, reason: 'too-few' };
@@ -30,6 +35,8 @@ export function computeCalibration(samples: readonly Sample[], cfg: Config): Cal
       openEAR,
       basePitch: pitches.length ? median(pitches) : 0,
       baseBlink: blinks.length ? median(blinks) : 0,
+      ...medianOf(faces, 'smile', 'baseSmile'),
+      ...medianOf(faces, 'jawOpen', 'baseJaw'),
       ...(rots.length ? { baseRot: medianRotation(rots) } : {}),
     },
   };

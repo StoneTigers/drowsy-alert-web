@@ -18,6 +18,7 @@ export interface DebugInfo {
   fps: number;
   frames: number;
   delegate: string;
+  watching: boolean;
 }
 
 export const info: DebugInfo = {
@@ -30,6 +31,7 @@ export const info: DebugInfo = {
   fps: 0,
   frames: 0,
   delegate: '',
+  watching: false,
 };
 
 const recording: Sample[] = [];
@@ -69,8 +71,8 @@ export function render(extra: Record<string, string | number>) {
   if (!DEBUG) return;
   const s = info.last;
   const lines = [
-    `${s ? clock(s.t) : '-'}  phase ${info.phase}  status ${info.status}  fps ${info.fps}  ${info.delegate}  표시 ${marks.length}`,
-    `EAR ${s?.ear?.toFixed(3) ?? '-'}  blink ${s?.blink?.toFixed(2) ?? '-'}  down ${s?.lookDown?.toFixed(2) ?? '-'}  pitch ${s?.pitchDeg?.toFixed(1) ?? '-'}`,
+    `${s ? clock(s.t) : '-'}  phase ${info.phase}  status ${info.status}${info.watching ? ' (꼼꼼히 보는 중)' : ''}  fps ${info.fps}  ${info.delegate}  표시 ${marks.length}`,
+    `EAR ${s?.ear?.toFixed(3) ?? '-'}  blink ${s?.blink?.toFixed(2) ?? '-'}  down ${s?.lookDown?.toFixed(2) ?? '-'}  smile ${s?.smile?.toFixed(2) ?? '-'}  jaw ${s?.jawOpen?.toFixed(2) ?? '-'}  pitch ${s?.pitchDeg?.toFixed(1) ?? '-'}`,
     ...Object.entries(extra).map(([k, v]) => `${k} ${v}`),
     `events: ${info.events.slice(-4).map((e) => e.type).join(', ')}`,
   ];
