@@ -94,8 +94,8 @@ function handle(e: DetectorEvent) {
       break;
     case 'ALARM_START':
       stopSoftRepeat();
-      // 편안 모드는 작게 시작해 커진다. 졸음 기미가 보여 꼼꼼히 살피는 중이면 처음부터 크게
-      startAlarm(e.gentle === true);
+      // 소리는 나중에 따로 정하기로 해서(2026-12-25) 지금은 예전 소리 그대로. 작게 시작하는 소리는 startAlarm(e.gentle === true)로 켤 수 있다
+      startAlarm();
       break;
     case 'ALARM_STOP':
       stopAlarm();
@@ -218,7 +218,7 @@ $('btn-recal-no').addEventListener('click', () => showRecalCard(false));
 $('btn-break-ok').addEventListener('click', () => showBreakCard(false));
 $('btn-sound').addEventListener('click', async () => {
   await unlockAudio();
-  testSound(modeSelect.value === 'calm');
+  testSound();
 });
 $('btn-export').addEventListener('click', debug.exportSamples);
 $('btn-mark').addEventListener('click', () => {
