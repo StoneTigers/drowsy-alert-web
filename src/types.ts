@@ -11,6 +11,7 @@ export interface Sample {
   /** 얼굴 방향: 얼굴의 x(옆)·y(위)·z(앞) 축을 카메라 좌표로 나타낸 단위벡터 9개 [x0,x1,x2, y0,y1,y2, z0,z1,z2] */
   rot?: number[];
   faceY?: number; // 얼굴(코끝) 세로 위치, 0=화면 위 1=화면 아래
+  faceX?: number; // 얼굴(코끝) 가로 위치, 0=영상 왼쪽 1=영상 오른쪽
   lookDown?: number; // 시선이 아래로 향한 정도 eyeLookDownLeft/Right 평균 (0~1)
   smile?: number; // 웃는 정도 mouthSmileLeft/Right 평균 (0~1). 웃으면 눈이 가늘어진다
   jawOpen?: number; // 입 벌린 정도 (0~1). 하품
@@ -42,7 +43,9 @@ export type DetectorEvent =
   | { type: 'HALF_CLOSED_NOTICE'; t: number }
   | { type: 'RECAL_SUGGEST'; t: number }
   | { type: 'FACE_BACK'; t: number }
+  /** 얼굴이 오래 안 보여 자리에 없는 것으로 보고 모든 소리를 끔 (소리 없음) */
+  | { type: 'AWAY'; t: number }
   /** 편안 모드에서 졸음 기미가 쌓여 꼼꼼히 살피기 시작 (소리 없음) */
   | { type: 'WATCH_START'; t: number };
 
-export type Status = 'normal' | 'noeyes' | 'nod' | 'halfclosed' | 'caution' | 'alarm' | 'noface' | 'headdrop';
+export type Status = 'normal' | 'noeyes' | 'nod' | 'halfclosed' | 'caution' | 'alarm' | 'noface' | 'headdrop' | 'away';

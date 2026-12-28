@@ -18,6 +18,7 @@ const TEXT: Record<Status, { icon: string; text: string; sub: string }> = {
   halfclosed: { icon: '😪', text: '눈이 반쯤 감겨 있어요', sub: '졸리면 안전한 곳에서 쉬어 가세요' },
   caution: { icon: '😑', text: '주의', sub: '눈이 감기고 있어요' },
   noface: { icon: '🔍', text: '얼굴이 안 보여요', sub: '카메라 각도와 조명을 확인해 주세요' },
+  away: { icon: '💤', text: '자리를 비웠어요', sub: '소리를 끄고 기다릴게요. 얼굴이 보이면 다시 살펴요' },
   headdrop: { icon: '😴', text: '고개가 떨어졌어요', sub: '고개를 들어 주세요' },
   alarm: { icon: '🚨', text: '일어나세요!', sub: '' },
 };
@@ -55,8 +56,19 @@ export function setCalibProgress(elapsed: number, total: number, msg?: string) {
   if (msg !== undefined) $('calib-msg').textContent = msg;
 }
 
-export function showBreakCard(show: boolean, byNods = false) {
-  $('break-card').hidden = !show;
+/** 카드를 보여 주고 hideMs 뒤 저절로 닫는다 (운전 중에 화면을 누르지 않아도 되게). 다시 뜨면 시간을 새로 센다 */
+const cardTimers = new Map<string, number>();
+function showCard(id: string, show: boolean, hideMs: number) {
+  window.clearTimeout(cardTimers.get(id));
+  cardTimers.delete(id);
+  $(id).hidden = !show;
+  if (!show) return;
+  $(`${id}-note`).textContent = `${Math.round(hideMs / 1000)}초 뒤 저절로 닫혀요. 누르지 않아도 돼요.`;
+  cardTimers.set(id, window.setTimeout(() => showCard(id, false, hideMs), hideMs));
+}
+
+export function showBreakCard(show: boolean, byNods = false, hideMs = 10_000) {
+  showCard('break-card', show, hideMs);
   if (show)
     $('break-msg').textContent = byNods
       ? '고개가 꾸벅꾸벅 떨어지고 있어요. 안전한 곳에서 쉬어 가세요.'
@@ -73,8 +85,8 @@ export function showWatching(show: boolean) {
   $('watch').hidden = !show;
 }
 
-export function showRecalCard(show: boolean) {
-  $('recal-card').hidden = !show;
+export function showRecalCard(show: boolean, hideMs = 15_000) {
+  showCard('recal-card', show, hideMs);
 }
 
 export function showError(msg: string | null) {

@@ -185,3 +185,39 @@ test('시작 화면: 알림 방식 기본값은 "편안하게", 바꾸면 설명
   await page.locator('#alert-mode').selectOption('careful');
   await expect(page.locator('#mode-hint')).toContainText('자주 울릴 수 있어요');
 });
+
+test('편안 모드: 차에서 내림(얼굴이 18초 안 보임) → 작은 소리 한 번 뒤 "자리를 비웠어요"로 조용, 돌아오면 다시 정상', async () => {
+  const browser = await launchWithVideo('getout');
+  const { page, errors } = await openApp(browser, 3000, 'calm');
+  await expect.poll(async () => (await dbg(page)).phase, { timeout: 45_000 }).toBe('monitor');
+  await expect.poll(async () => (await dbg(page)).status, { timeout: 40_000, intervals: [200] }).toBe('away');
+  await expect(page.getByText('자리를 비웠어요')).toBeVisible();
+  await page.screenshot({ path: 'test-results/calm-away.png' });
+  await expect.poll(async () => (await dbg(page)).status, { timeout: 20_000, intervals: [200] }).toBe('normal');
+  const d = await dbg(page);
+  console.log('getout:', JSON.stringify(types(d)));
+  expect(types(d)).not.toContain('ALARM_START');
+  expect(types(d).filter((x) => x === 'FACE_LOST_NOTICE').length).toBe(1);
+  expect(types(d)).toContain('AWAY');
+  expect(errors).toEqual([]);
+  await browser.close();
+});
+
+test('안내 카드(쉬어 가세요, 다시 보정)는 누르지 않아도 저절로 닫힌다', async () => {
+  const browser = await launchWithVideo('open');
+  const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
+  await page.goto('/?debug=1&calibMs=3000&mode=calm&cardMs=2500');
+  await page.getByRole('button', { name: '시작' }).click();
+  await expect.poll(async () => (await dbg(page)).phase, { timeout: 45_000 }).toBe('monitor');
+  type Fire = { __debug: { fire: (e: object) => void } };
+  await page.evaluate(() => (window as unknown as Fire).__debug.fire({ type: 'BREAK_SUGGEST', t: 0, slowBlinks: 4, nodBlips: 0 }));
+  await expect(page.locator('#break-card')).toBeVisible();
+  await expect(page.getByText('저절로 닫혀요')).toBeVisible();
+  await page.screenshot({ path: 'test-results/break-card.png' });
+  await expect(page.locator('#break-card')).toBeHidden({ timeout: 4000 });
+  await page.evaluate(() => (window as unknown as Fire).__debug.fire({ type: 'RECAL_SUGGEST', t: 0 }));
+  await expect(page.locator('#recal-card')).toBeVisible();
+  await page.screenshot({ path: 'test-results/recal-card.png' });
+  await expect(page.locator('#recal-card')).toBeHidden({ timeout: 4000 });
+  await browser.close();
+});

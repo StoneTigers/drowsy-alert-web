@@ -47,12 +47,33 @@ export interface CalmConfig {
   yawnMargin: number;
   yawnMinMs: number;
   /**
-   * 눈을 뜬 채 고개만 기울었을 때(tiltDeg 이상): 작은 소리 / 큰 경보 시각.
-   * 단 deepDeg(측정값) 넘게 푹 숙이면 예전 기준(1초) 그대로.
+   * 눈을 뜬 채 고개만 기울었을 때(calm.tiltDeg 이상): 작은 소리(한 번) / 큰 경보 시각(Infinity = 울리지 않음).
+   * deepDeg(측정값) 넘게 푹 숙이면 deepAlarmMs 뒤 큰 경보. 눈이 감긴 채 기울면 꼼꼼 기준(1초) 그대로.
    */
   tiltChimeMs: number;
   tiltAlarmMs: number;
   deepDeg: number;
+  /**
+   * 눈을 뜬 채 고개만 기운 것은 이 각도(측정값)부터 본다 (꼼꼼 모드 10도보다 느슨하게). tiltReleaseDeg 밑으로 들면 해제.
+   * tiltScreenMs: 화면에 '고개가 기울었어요'가 뜨는 시각 (소리 없음)
+   */
+  tiltDeg: number;
+  tiltReleaseDeg: number;
+  tiltScreenMs: number;
+  /** 눈을 뜬 채 deepDeg 넘게 푹 숙인 채 이만큼 이어지면 큰 경보 (푹 숙인 때부터 잰다) */
+  deepAlarmMs: number;
+  /** 눈이 안 보일 때(선글라스)는 고개가 유일한 단서라 큰 경보를 남긴다: tiltDeg 이상 기운 채 이 시간 */
+  unreadableTiltAlarmMs: number;
+  /**
+   * 자리 비움: 얼굴이 이만큼 계속 안 보이면 사람이 자리에 없는 것(차에서 내림, 폰을 뗌)으로 보고
+   * 모든 소리를 끄고 조용히 기다린다. 얼굴이 다시 보이면 바로 다시 살핀다.
+   */
+  awayMs: number;
+  /**
+   * 옆으로 나감: 얼굴을 놓치기 직전에 얼굴이 화면 옆 가장자리(edgeX 안쪽)에 있었거나 옆으로 moveX 넘게 움직였으면
+   * 고개가 떨어진 것이 아니라 몸을 옆으로 뺀 것으로 본다 (차에서 내림, 옆자리로 몸 기울임).
+   */
+  sideExit: { edgeX: number; moveX: number };
   /** 얼굴이 그냥 안 보일 때(고개가 떨어진 게 아님): 큰 경보 없이 작은 소리만, 그 뒤 faceRepeatMs마다 */
   faceChimeMs: number;
   faceRepeatMs: number;
@@ -123,6 +144,8 @@ export interface Config {
   halfClosed: { ratio: number; recoverRatio: number; recoverMs: number; holdMs: number; repeatMs: number };
   /** 고개 각도가 보정값에서 크게 벗어난 채 오래 가면 카메라 각도가 바뀐 것으로 보고 재보정 권유 */
   recalSuggestMs: number;
+  /** 화면 안내 카드는 이 시간 뒤 저절로 닫힌다: 운전 중에 화면을 누를 일이 없게 (2026-12-28 사람) */
+  cards: { breakHideMs: number; recalHideMs: number };
   /** 1초를 못 넘기는 감김 반복: windowMs 안에 softBeepMs 넘는 감김이 count번 → 큰 경보. 눈을 releaseOpenMs 계속 떠야 해제 */
   repeatClose: { windowMs: number; count: number; releaseOpenMs: number };
   /**
@@ -155,9 +178,16 @@ const CALM: CalmConfig = {
   yawnJaw: 0.6,
   yawnMargin: 0.4,
   yawnMinMs: 1500,
-  tiltChimeMs: 3500,
-  tiltAlarmMs: 5000,
+  tiltChimeMs: 6000,
+  tiltAlarmMs: Infinity, // 눈을 뜬 채 고개만 기운 것으로는 큰 경보를 울리지 않는다 (2026-12-28 사람: 고개 숙임이 너무 예민)
   deepDeg: 20,
+  tiltDeg: 15,
+  tiltReleaseDeg: 11,
+  tiltScreenMs: 2000,
+  deepAlarmMs: 1500,
+  unreadableTiltAlarmMs: 4000,
+  awayMs: 15_000,
+  sideExit: { edgeX: 0.15, moveX: 0.15 },
   faceChimeMs: 5000,
   faceRepeatMs: 60_000,
 };
@@ -199,6 +229,7 @@ export function makeConfig(sensitivity: Sensitivity = 'normal', mode: AlertMode 
     oneEye: { closeRatio: 0.5, reopenRatio: 0.6 },
     halfClosed: { ratio: 0.8, recoverRatio: 0.88, recoverMs: 500, holdMs: 4000, repeatMs: 6000 },
     recalSuggestMs: 10_000,
+    cards: { breakHideMs: 10_000, recalHideMs: 15_000 },
     repeatClose: { windowMs: 10_000, count: 3, releaseOpenMs: 2000 },
     glance: { minEarRatio: 0.45, lookDown: 0.5, alarmMs: 1500 },
     eyesUnreadable: { noBlinkMs: 20_000, dipRatio: 0.8, tiltAlarmMs: 1500 },
