@@ -41,6 +41,9 @@ showModeHint();
 let cfg: Config = makeConfig(sensSelect.value as Sensitivity, modeSelect.value as AlertMode);
 // 테스트용: ?debug=1&calibMs=3000 으로 보정 시간을 줄일 수 있다 (디버그 모드에서만)
 if (debug.DEBUG && params.get('calibMs')) cfg.calibration.durationMs = Number(params.get('calibMs'));
+// 테스트용: ?debug=1&cardMs=2000 으로 안내 카드가 닫히는 시간을 줄이고, __debug.fire(이벤트)로 안내를 띄워 볼 수 있다
+if (debug.DEBUG && params.get('cardMs')) cfg.cards = { breakHideMs: Number(params.get('cardMs')), recalHideMs: Number(params.get('cardMs')) };
+if (debug.DEBUG) debug.info.fire = (e) => handle(e);
 
 const video = $<HTMLVideoElement>('video');
 let stream: MediaStream | null = null;
@@ -90,6 +93,7 @@ function handle(e: DetectorEvent) {
       startSoftRepeat();
       break;
     case 'FACE_BACK':
+    case 'AWAY':
       stopSoftRepeat();
       break;
     case 'ALARM_START':
@@ -101,11 +105,11 @@ function handle(e: DetectorEvent) {
       stopAlarm();
       break;
     case 'RECAL_SUGGEST':
-      showRecalCard(true);
+      showRecalCard(true, cfg.cards.recalHideMs);
       break;
     case 'BREAK_SUGGEST':
       breakChime();
-      showBreakCard(true, e.nodBlips > 0 && e.slowBlinks < cfg.slowBlink.count);
+      showBreakCard(true, e.nodBlips > 0 && e.slowBlinks < cfg.slowBlink.count, cfg.cards.breakHideMs);
       break;
   }
 }
@@ -138,7 +142,7 @@ function onFrame() {
     debug.info.status = st;
     setStatus(st, st === 'alarm' && alarmReason?.type === 'ALARM_START' ? alarmReason.reason : undefined);
     setMeter(s.ear !== undefined ? s.ear / calibration.openEAR : undefined, cfg.closeRatio);
-    setTilt(s.faceFound ? (det.headPitch ?? undefined) : undefined, cfg.headNod.tiltDeg);
+    setTilt(s.faceFound ? (det.headPitch ?? undefined) : undefined, cfg.calm?.tiltDeg ?? cfg.headNod.tiltDeg);
     showWatching(isWatching(det, now));
     debug.info.watching = isWatching(det, now);
     debug.render({
@@ -227,8 +231,10 @@ $('btn-mark').addEventListener('click', () => {
 });
 function remakeConfig() {
   const d = cfg.calibration.durationMs;
+  const cards = cfg.cards;
   cfg = makeConfig(sensSelect.value as Sensitivity, modeSelect.value as AlertMode);
   cfg.calibration.durationMs = d;
+  cfg.cards = cards;
 }
 sensSelect.addEventListener('change', () => {
   localStorage.setItem('sensitivity', sensSelect.value);

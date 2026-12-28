@@ -122,9 +122,11 @@ describe('깨어 있는 운전자의 평소 행동: 편안 모드에서는 소�
     expect(r.status.find((x) => x.t >= 4000 + 2100)!.s).toBe('noface');
   });
 
-  it('얼굴이 계속 안 보이면 작은 소리를 1분마다 다시 낸다 (큰 경보는 없음)', () => {
+  // 2026-12-28 사람: 차에서 내리면 계속 울림 → 15초 넘게 안 보이면 자리에 없는 것으로 보고 조용히 기다린다 (전: 1분마다 작은 소리)
+  it('얼굴이 계속 안 보이면 작은 소리는 5초에 한 번뿐, 15초부터는 "자리에 없음"으로 조용히 기다린다', () => {
     const r = play(line([open(3000), { ms: 130_000, face: false }]), calm);
-    expect(sounds(r.types)).toEqual(['FACE_LOST_NOTICE', 'FACE_LOST_NOTICE', 'FACE_LOST_NOTICE']);
+    expect(sounds(r.types)).toEqual(['FACE_LOST_NOTICE']);
+    expect(r.status.at(-1)!.s).toBe('away');
   });
 });
 
@@ -226,20 +228,34 @@ describe('[놓치면 안 됨] 편안 모드에서도 진짜 졸음은 잡는다'
     expect(sounds(play(line(segs), calm).types)).toEqual([]);
   });
 
-  it('눈 뜬 채 고개 13도 유지 → 3.5초 작은 소리, 5초 큰 경보 (꼼꼼 모드는 1초)', () => {
-    const r = play(line([open(3000), open(7000, { pitchDeg: 13 }), open(2000)]), calm);
-    expect(sounds(r.types)).toEqual(['NOD_NOTICE', 'ALARM_START']);
-    expect(r.events.find((e) => e.type === 'NOD_NOTICE')!.t - T0).toBeLessThanOrEqual(3570);
-    expect(alarmAt(r.events)! - T0).toBeLessThanOrEqual(5070);
-    expect(r.status.find((x) => x.t >= T0 + 1200)!.s).toBe('nod'); // 화면은 1초부터
+  // 2026-12-28 사람: "앞으로 고개 숙이는 건 엄청 예민하게 느껴지네? 각도도 그렇고 시간도 그렇고" → 눈 뜬 채 기운 것은 큰 경보 없음
+  // (전: 13도 3.5초 작은 소리·5초 큰 경보, 11도 5초 큰 경보, 22도 1초 큰 경보)
+  it('눈 뜬 채 고개 13도 유지(7초) → 소리도 화면 표시도 없음 (꼼꼼 모드는 1초에 큰 경보)', () => {
+    const segs = [open(3000), open(7000, { pitchDeg: 13 }), open(2000)];
+    const r = play(line(segs), calm);
+    expect(sounds(r.types)).toEqual([]);
+    expect(r.status.every((x) => x.s === 'normal')).toBe(true);
+    expect(play(line(segs), careful).types).toContain('ALARM_START');
   });
 
-  it('눈 뜬 채 고개 11도 유지 → 5초 큰 경보 (꼼꼼 모드는 3초)', () => {
-    expect(at([open(3000), open(7000, { pitchDeg: 11 }), open(2000)])).toBeLessThanOrEqual(5070);
+  it('눈 뜬 채 고개 17도 유지 → 2초에 화면 표시, 6초에 작은 소리 한 번, 큰 경보 없음', () => {
+    const r = play(line([open(3000), open(9000, { pitchDeg: 17 }), open(2000)]), calm);
+    expect(sounds(r.types)).toEqual(['NOD_NOTICE']);
+    expect(r.events.find((e) => e.type === 'NOD_NOTICE')!.t - T0).toBeGreaterThanOrEqual(6000);
+    expect(r.events.find((e) => e.type === 'NOD_NOTICE')!.t - T0).toBeLessThanOrEqual(6070);
+    expect(r.status.find((x) => x.t >= T0 + 1500)!.s).toBe('normal');
+    expect(r.status.find((x) => x.t >= T0 + 2300)!.s).toBe('nod');
   });
 
-  it('눈을 떴어도 고개가 푹(측정 22도) 떨어지면 예전처럼 1초에 큰 경보', () => {
-    expect(at([open(3000), open(2000, { pitchDeg: 22 }), open(2000)])).toBeLessThanOrEqual(1070);
+  it('눈을 감은 채 고개가 13도 기울면 예전처럼 1초에 큰 경보', () => {
+    expect(at([open(3000), shut(2500, { pitchDeg: 13 }), open(2000)])).toBeLessThanOrEqual(1070);
+  });
+
+  it('눈을 떴어도 고개가 푹(측정 22도) 떨어진 채 1.5초면 큰 경보 (전: 1초), 1.2초 만에 들면 조용', () => {
+    const t = at([open(3000), open(3000, { pitchDeg: 22 }), open(2000)])!;
+    expect(t).toBeGreaterThanOrEqual(1500);
+    expect(t).toBeLessThanOrEqual(1570);
+    expect(sounds(play(line([open(3000), open(1200, { pitchDeg: 22 }), open(2000)]), calm).types)).toEqual([]);
   });
 
   it('고개가 떨어지며 얼굴이 사라짐 → 0.5초 작은 경보, 3.5초 큰 경보 (예전과 같음)', () => {
@@ -259,9 +275,10 @@ describe('[놓치면 안 됨] 편안 모드에서도 진짜 졸음은 잡는다'
     expect(play(line(segs), calm).types).toContain('ALARM_START');
   });
 
-  it('선글라스(눈 신호 없음)일 때 고개 기울어짐은 예전처럼 1.5초', () => {
-    const r = play(line([open(21_000), open(3000, { pitchDeg: 11 }), open(1000)]), calm);
-    expect(alarmAt(r.events)! - 22_000).toBeLessThanOrEqual(1570);
+  it('선글라스(눈 신호 없음)일 때는 고개가 유일한 단서: 17도 기운 채 4초면 큰 경보 (전: 10도 1.5초)', () => {
+    const r = play(line([open(21_000), open(6000, { pitchDeg: 17 }), open(1000)]), calm);
+    expect(alarmAt(r.events)! - 22_000).toBeGreaterThanOrEqual(4000);
+    expect(alarmAt(r.events)! - 22_000).toBeLessThanOrEqual(4070);
   });
 
   for (const iv of [30, 80, 150]) {
@@ -275,7 +292,7 @@ describe('[놓치면 안 됨] 편안 모드에서도 진짜 졸음은 잡는다'
   }
 });
 
-describe('졸음 기미가 보이면 꼼꼼히 살핀다 (예전 기준으로 돌아감)', () => {
+describe('졸음 기미가 보이면 꼼꼼히 살핀다 (완전한 감김을 1초에 잡는다)', () => {
   const laugh = open(1800, { ear: 0.15, blink: 0.55, smile: 0.75 });
 
   it('느린 깜빡임 1번만으로는 그대로 편안', () => {
@@ -289,16 +306,22 @@ describe('졸음 기미가 보이면 꼼꼼히 살핀다 (예전 기준으로 �
     expect(r.types).toEqual(['WATCH_START']);
   });
 
-  it('꼼꼼 모드가 되면: 가늘어진 눈 1.8초 → 큰 경보 (편안할 땐 조용)', () => {
+  // 2026-12-28 사람: "쉬어가라는 문구가 뜬 뒤로는 알람이 계속 울리는 문제" → 살피는 3분 동안 당기는 것은 완전한 감김(1.3초→1초)뿐.
+  // (전: 3분 동안 웃음·고개 13도 1.5초·얼굴 4초 안 보임에도 큰 경보)
+  it('살피는 중에도 깨어 있는 행동에는 울리지 않는다: 웃음 1.8초, 고개 13도 1.5초, 얼굴 4초 안 보임', () => {
     const drowsy = [open(3000), shut(600), ...awake(20_000), shut(600), open(3000)];
-    expect(sounds(play(line([open(3000), laugh, open(3000)]), calm).types)).toEqual([]);
-    expect(play(line([...drowsy, laugh, open(3000)]), calm).types).toContain('ALARM_START');
+    for (const act of [laugh, open(1500, { pitchDeg: 13 }), { ms: 4000, face: false }]) {
+      const r = play(line([...drowsy, act, open(3000)]), calm);
+      expect(r.watched).toBe(true);
+      expect(sounds(r.types)).toEqual([]);
+    }
   });
 
-  it('꼼꼼 모드가 되면: 고개 13도 1.5초 → 큰 경보, 얼굴 4초 안 보임 → 큰 경보', () => {
+  it('살피는 중: 완전한 감김은 1초에 큰 경보 (평소 1.3초)', () => {
     const drowsy = [open(3000), shut(600), ...awake(20_000), shut(600), open(3000)];
-    expect(play(line([...drowsy, open(1500, { pitchDeg: 13 }), open(3000)]), calm).types).toContain('ALARM_START');
-    expect(play(line([...drowsy, { ms: 4000, face: false }, open(3000)]), calm).types).toContain('ALARM_START');
+    const r = play(line([...drowsy, shut(1150), open(3000)]), calm);
+    expect(r.types).toContain('ALARM_START');
+    expect(sounds(play(line([open(3000), shut(1150), open(3000)]), calm).types)).toEqual(['SOFT_BEEP']);
   });
 
   it('큰 눈 경보(1.3초 넘는 감김) 한 번이면 바로 꼼꼼 모드', () => {
@@ -355,8 +378,11 @@ describe('재생 시나리오: 편안 모드에서도 놓침이 늘지 않는다
   // 눈을 뜬 채 고개만 기울거나 얼굴만 사라지는 시나리오는 편안 모드에서 일부러 늦추거나 큰 경보를 뺐다 (PRD 6.8)
   const CHANGED: Record<string, string> = {
     'face-lost.json': '얼굴만 6초 사라짐(고개 떨어짐 아님): 큰 경보 대신 5초에 작은 소리',
-    'head-tilt-hold.json': '눈 뜬 채 측정 11도 6초: 5초에 큰 경보 (전 3초)',
-    'head-slow-sink.json': '눈 뜬 채 천천히 18도까지: 5초에 큰 경보 (전 3초)',
+  };
+  // 2026-12-28 사람이 고개 숙임을 느슨하게 해 달라고 함: 눈을 뜬 채 20도(측정) 미만으로 기운 것은 큰 경보가 없다
+  const NO_ALARM: Record<string, string> = {
+    'head-tilt-hold.json': '눈 뜬 채 측정 11도 6초: 소리 없음 (전 5초 큰 경보)',
+    'head-slow-sink.json': '눈 뜬 채 천천히 18도까지 처져 3초: 큰 경보 없음 (전 5초 큰 경보)',
   };
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const fx = JSON.parse(readFileSync(new URL(file, dir), 'utf8')) as {
@@ -374,7 +400,8 @@ describe('재생 시나리오: 편안 모드에서도 놓침이 늘지 않는다
       if (file === 'face-lost.json') {
         expect(b).toBe(0);
         expect(run(fx.samples, fx.calibration, calm).map((e) => e.type)).toContain('FACE_LOST_NOTICE');
-      } else if (needsAlarm) expect(b, CHANGED[file] ?? '큰 경보가 나와야 함').toBeGreaterThanOrEqual(1);
+      } else if (file in NO_ALARM) expect(b, NO_ALARM[file]).toBe(0);
+      else if (needsAlarm) expect(b, CHANGED[file] ?? '큰 경보가 나와야 함').toBeGreaterThanOrEqual(1);
       if (fx.expect.maxAlarmStarts !== undefined) expect(b).toBeLessThanOrEqual(fx.expect.maxAlarmStarts);
       // 휴식 권고가 나와야 하는 시나리오는 편안 모드에서도 나온다
       if ((fx.expect.contains ?? []).includes('BREAK_SUGGEST'))
@@ -445,5 +472,27 @@ describe('깨어 있는 운전 30분 (평소 행동이 15~40초마다 하나씩)
     const a = r.events.filter((e) => e.type === 'ALARM_START').map((e) => e.t);
     expect(a.length).toBe(1);
     expect(a[0] - t0).toBeLessThanOrEqual(1450);
+  });
+});
+
+// 2026-12-28 사람: "뒤로 젖히는 건 고려 안 하는 게 낫지 않나" → 편안 모드는 앞으로 숙인 것만 고개로 본다
+describe('고개를 뒤로 젖힘 (편안 모드에서는 고개 판정에서 뺀다)', () => {
+  it('눈 뜬 채 뒤로 25도 젖혀 10초 → 소리도 화면 표시도 없음 (꼼꼼 모드는 큰 경보)', () => {
+    const segs = [open(3000), open(10_000, { pitchDeg: -25 }), open(2000)];
+    const r = play(line(segs), calm);
+    expect(r.types).toEqual([]);
+    expect(r.status.every((x) => x.s === 'normal')).toBe(true);
+    expect(play(line(segs), careful).types).toContain('ALARM_START');
+  });
+
+  it('뒤로 젖힌 채 눈이 감기면 눈 감김으로 잡는다: 1.3초', () => {
+    const r = play(line([open(3000), open(1000, { pitchDeg: -25 }), shut(2000, { pitchDeg: -25 }), open(2000)]), calm);
+    expect(alarmAt(r.events)! - 5000).toBeGreaterThanOrEqual(1300);
+    expect(alarmAt(r.events)! - 5000).toBeLessThanOrEqual(1370);
+  });
+
+  it('뒤로 젖혔다가 얼굴을 놓친 것은 "고개가 떨어졌어요"가 아니다', () => {
+    const r = play(line([open(3000), open(600, { pitchDeg: -15 }), { ms: 4000, face: false }, open(2000)]), calm);
+    expect(sounds(r.types)).toEqual([]);
   });
 });

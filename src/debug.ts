@@ -19,6 +19,8 @@ export interface DebugInfo {
   frames: number;
   delegate: string;
   watching: boolean;
+  /** 테스트용: 이벤트를 직접 넣어 소리·안내 카드를 띄워 본다 */
+  fire?: (e: DetectorEvent) => void;
 }
 
 export const info: DebugInfo = {

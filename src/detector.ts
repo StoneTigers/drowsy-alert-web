@@ -53,9 +53,11 @@ export interface DetectorState {
   faceMissing: boolean;
   lostAfterDrop: boolean; // 고개가 떨어지는 징후 직후에 얼굴을 놓쳤는지
   dropNotice: boolean;
-  recent: { t: number; closed: boolean; closedLong: boolean; pitchDelta: number; rawPitch: number; faceY?: number; turned: boolean }[]; // 얼굴이 보인 최근 프레임
+  recent: { t: number; closed: boolean; closedLong: boolean; pitchDelta: number; rawPitch: number; faceY?: number; faceX?: number; turned: boolean }[]; // 얼굴이 보인 최근 프레임
   faceNotice: boolean;
   faceAlarm: boolean;
+  away: boolean; // 얼굴이 오래 안 보여 자리에 없는 것으로 봄 (소리 없음)
+  deepSince: number | null; // 눈을 뜬 채 푹 숙인(deepDeg 이상) 시작 시각
 
   alarmOn: boolean;
   slowBlinks: number[]; // 느린 깜빡임이 끝난 시각들
@@ -111,6 +113,8 @@ export function initialState(): DetectorState {
     lostAfterDrop: false,
     dropNotice: false,
     recent: [],
+    away: false,
+    deepSince: null,
     faceNotice: false,
     faceAlarm: false,
     alarmOn: false,
@@ -130,7 +134,10 @@ export function headOf(s: Sample, cal: Calibration): { pitch?: number; yawDeg?: 
   if (!s.faceFound) return {};
   if (s.rot && cal.baseRot) {
     const a = headAngles(cal.baseRot, s.rot);
-    return { pitch: a.pitchDeg, yawDeg: a.yawDeg };
+    // 부호를 '앞으로 숙임 = +'로 맞춘다. headAngles는 얼굴 정면이 위로 향하면(뒤로 젖힘) +라서 뒤집는다.
+    // (2026-12-28 실제 모델로 확인: 사진 속 얼굴을 3D로 앞으로 25도 숙이면 headAngles -25.7, 뒤로 젖히면 +18.4.
+    //  rot이 없을 때 쓰는 pitchDeg - basePitch는 같은 사진에서 앞으로 숙임이 +25.7이라 그대로 둔다)
+    return { pitch: -a.pitchDeg, yawDeg: a.yawDeg };
   }
   if (s.pitchDeg !== undefined) return { pitch: s.pitchDeg - cal.basePitch };
   return {};
@@ -158,7 +165,11 @@ export function step(
   const calm = cfg.calm;
   const watching = () => st.watchUntil !== null && t < st.watchUntil;
   const wasWatching = watching();
-  /** 지금 느슨한 기준을 써도 되는지. 꼼꼼 모드면 calm이 null이라 항상 undefined */
+  /**
+   * 졸음 기미가 없는 편안 모드인지. 꼼꼼 모드면 calm이 null이라 항상 undefined.
+   * 이걸로 갈리는 것은 '완전한 감김 큰 경보 시간'(1.3초 ↔ 1초)뿐이다. 까닭 있는 감김·고개·얼굴 안 보임의 느슨한 기준은
+   * 기미가 보인 뒤 3분 동안에도 그대로 쓴다 (2026-12-28: 쉬어가기 안내 뒤로 깨어 있는 행동에 계속 울린다는 사용 후기).
+   */
   const loose = () => (calm && !watching() ? calm : undefined);
   const startWatch = (c: NonNullable<typeof calm>) => {
     if (!watching()) ev.push({ type: 'WATCH_START', t });
@@ -192,7 +203,10 @@ export function step(
 
   // ---- 고개 방향: 흔들림 거르기 + 옆을 보는 중인지 ----
   const head = headOf(input, cal);
-  const rawPitch = head.pitch !== undefined ? Math.abs(head.pitch) : undefined;
+  // 편안 모드: 뒤로 젖힌 것(-)은 고개 판정에서 뺀다 (2026-12-28 사람: "뒤로 젖히는 건 고려 안 하는 게 낫지 않나").
+  // 젖힌 채 눈이 감기면 눈 감김으로 잡는다. 꼼꼼 모드는 예전대로 앞뒤 둘 다.
+  const mag = (d: number) => (calm ? Math.max(0, d) : Math.abs(d));
+  const rawPitch = head.pitch !== undefined ? mag(head.pitch) : undefined;
   if (input.faceFound) {
     st.headYaw = head.yawDeg ?? null;
     st.turned = head.yawDeg !== undefined && Math.abs(head.yawDeg) >= cfg.head.turnYawDeg;
@@ -200,7 +214,7 @@ export function step(
   if (head.pitch !== undefined) {
     // 부호 있는 값의 중앙값: 거치대가 위아래로 떨리면 +/-가 섞여 0 근처로 모인다
     st.pitchHist = [...st.pitchHist.filter((h) => t - h.t < cfg.head.filterMs), { t, d: head.pitch }];
-    st.headPitch = Math.abs(median(st.pitchHist.map((h) => h.d)));
+    st.headPitch = mag(median(st.pitchHist.map((h) => h.d)));
   }
   // 옆을 보면 먼 쪽 눈이 코에 가려 감긴 것처럼 보인다: 더 잘 보이는 눈(더 뜬 쪽, blink 작은 쪽)으로 판단한다.
   // 두 눈이 다 감기면 그대로 잡는다 (놓치지 않기 우선).
@@ -211,7 +225,8 @@ export function step(
 
   // ---- 얼굴 놓침 ----
   if (s.faceFound) {
-    if (st.faceNotice || st.faceAlarm || st.dropNotice) ev.push({ type: 'FACE_BACK', t });
+    if (st.faceNotice || st.faceAlarm || st.dropNotice || st.away) ev.push({ type: 'FACE_BACK', t });
+    st.away = false;
     st.faceNotice = false;
     st.faceAlarm = false;
     st.dropNotice = false;
@@ -222,10 +237,10 @@ export function step(
   } else {
     if (!st.faceMissing) {
       st.faceMissing = true;
-      st.lostAfterDrop = droppedBeforeLoss(st, st.lastFaceAt, cfg, loose() !== undefined);
-      st.dropEvidence = droppedBeforeLoss(st, st.lastFaceAt, cfg, true);
+      st.lostAfterDrop = droppedBeforeLoss(st, st.lastFaceAt, cfg, calm !== null);
+      st.dropEvidence = st.lostAfterDrop;
       // 편안 모드: 막 깜빡이는 순간 얼굴을 놓친 것(고개를 돌리며 깜빡임)은 감김이 이어진 것으로 보지 않는다
-      const lz = loose();
+      const lz = calm ?? undefined;
       if (lz && st.eyesClosed && st.closedSince !== null && st.lastFaceAt - st.closedSince < lz.blinkMs && !st.eyeAlarm) {
         st.eyesClosed = false;
         st.closedSince = null;
@@ -235,15 +250,46 @@ export function step(
       }
     }
     const lost = t - st.lastFaceAt;
-    if (st.lostAfterDrop && !st.dropNotice && lost >= cfg.headDrop.noticeMs) {
+    // 자리 비움: 얼굴이 오래 안 보이면 사람이 없는 것으로 보고 모든 소리를 끈다. 눈·고개 상태도 처음으로 돌린다
+    // (돌아왔을 때 예전 감김 시간이 이어져 바로 울리지 않게).
+    if (calm && !st.away && lost >= calm.awayMs) {
+      st.away = true;
+      ev.push({ type: 'AWAY', t });
+      st.faceNotice = false;
+      st.faceAlarm = false;
+      st.dropNotice = false;
+      st.faceChimeAt = null;
+      st.eyesClosed = false;
+      st.closedSince = null;
+      st.hardSince = null;
+      st.closedMinEar = Infinity;
+      st.eyeAlarm = false;
+      st.openSince = null;
+      st.repeatAlarm = false;
+      st.longCloses = [];
+      st.closures = st.closures.map((c) => (c.end === null ? { ...c, end: st.lastFaceAt as number } : c));
+      st.nodSince = null;
+      st.nodAlarm = false;
+      st.nodEyesClosed = false;
+      st.deepSince = null;
+      st.tiltSince = null;
+      st.tiltNotice = false;
+      st.tiltNoticed = false;
+      st.tiltAlarm = false;
+      st.pitchHist = [];
+      st.recent = [];
+      st.lastEyeSignalAt = null; // 자리를 비운 시간을 '깜빡임이 없던 시간'으로 세지 않는다
+      st.eyesUnreadable = false;
+    }
+    if (!st.away && st.lostAfterDrop && !st.dropNotice && lost >= cfg.headDrop.noticeMs) {
       st.dropNotice = true;
       ev.push({ type: 'HEAD_DROP_NOTICE', t });
       if (st.dropEvidence) strong();
     }
     // 얼굴이 그냥 안 보임(가림, 뒤돌아봄, 터널): 화면 안내는 noticeMs에.
     // 꼼꼼: 그때 작은 소리 1번, alarmMs에 큰 경보. 편안: 작은 소리는 faceChimeMs에(그 뒤 faceRepeatMs마다), 큰 경보 없음.
-    const lf = loose();
-    if (!st.lostAfterDrop && lost >= cfg.faceLost.noticeMs) {
+    const lf = calm ?? undefined;
+    if (!st.away && !st.lostAfterDrop && lost >= cfg.faceLost.noticeMs) {
       if (!st.faceNotice) {
         st.faceNotice = true;
         st.faceChimeAt = lf ? st.lastFaceAt + lf.faceChimeMs : t;
@@ -253,7 +299,7 @@ export function step(
         st.faceChimeAt = lf ? t + lf.faceRepeatMs : null;
       }
     }
-    if (lost >= cfg.faceLost.alarmMs && (!lf || st.lostAfterDrop)) st.faceAlarm = true;
+    if (!st.away && lost >= cfg.faceLost.alarmMs && (!lf || st.lostAfterDrop)) st.faceAlarm = true;
   }
 
   // ---- 눈 감김 ----
@@ -267,14 +313,14 @@ export function step(
     const fullEar = cal.openEAR * cfg.glance.minEarRatio;
     const earPartial = s.ear >= fullEar && (s.earMin === undefined || s.earMin >= fullEar);
     // 편안 모드: 웃느라 눈이 가늘어진 것(완전히 감기지는 않음)은 감김으로 치지 않는다
-    const smileSquint = smiling && earPartial && loose() !== undefined;
+    const smileSquint = smiling && earPartial;
     const closedNow = (s.ear < cal.openEAR * cfg.closeRatio || blink >= blinkTh || oneEyeClosed) && !smileSquint;
     // 편안 모드: 감김 기준과 뜸 기준 사이(평소의 65~74%)에 blinkMs 넘게 머물면 뜬 것으로 본다.
     // (깜빡인 뒤 햇빛에 살짝 찡그린 눈이 '계속 감김'으로 이어지지 않게. 꼼꼼 모드는 예전대로 계속 감김)
     const inBand = st.eyesClosed && !closedNow;
     if (inBand) st.bandSince ??= t;
     else st.bandSince = null;
-    const lzBand = loose();
+    const lzBand = calm ?? undefined;
     const bandOpen = lzBand !== undefined && inBand && t - (st.bandSince as number) >= lzBand.blinkMs;
     const openNow =
       (s.ear > cal.openEAR * cfg.reopenRatio && blink < blinkTh && oneEyeOpen) || smileSquint || bandOpen;
@@ -355,7 +401,7 @@ export function step(
       const hardLong = hardMax >= cfg.alarmMs; // 1초 넘게 완전히 감겼다 (울리지는 않았어도)
       if (dur >= cfg.slowBlink.minMs && dur < slowMax) {
         const hardSlow = hardMax >= cfg.slowBlink.minMs;
-        if (!lzOpen || hardSlow) st.slowBlinks = [...st.slowBlinks, t];
+        if (!calm || hardSlow) st.slowBlinks = [...st.slowBlinks, t];
         if (hardSlow && !hardLong) weak();
       }
       // 1초 넘는 진짜 감김은 울리지 않았어도 강한 졸음 기미: 눈을 뜬 지금부터 꼼꼼히 (다음 감김은 1초에 울린다)
@@ -370,10 +416,10 @@ export function step(
     // (깜빡인 뒤 곧바로 내비를 보거나, 내비를 보다 깜빡여도 진짜 감김 시간은 깜빡임만큼만 흐른다)
     const hard = st.hardSince !== null ? t - st.hardSince : 0;
     st.closedHardMax = Math.max(st.closedHardMax, hard);
-    const alarmNow = lz
-      ? hard >= lz.alarmMs || dur >= lz.softAlarmMs
+    const alarmNow = calm
+      ? hard >= (lz ? lz.alarmMs : cfg.alarmMs) || dur >= calm.softAlarmMs
       : dur >= (st.closedGlance ? cfg.glance.alarmMs : cfg.alarmMs);
-    const beepByHard = lz ? hard >= cfg.softBeepMs : dur >= cfg.softBeepMs;
+    const beepByHard = calm ? hard >= cfg.softBeepMs : dur >= cfg.softBeepMs;
     if (!st.softBeeped && beepByHard) {
       st.softBeeped = true;
       st.longCloses = [...st.longCloses, st.closedSince];
@@ -436,24 +482,26 @@ export function step(
         pitchDelta: rawPitch !== undefined ? (st.headPitch as number) : 0,
         rawPitch: rawPitch ?? 0,
         faceY: s.faceY,
+        faceX: s.faceX,
         turned: st.turned,
       },
     ];
   }
   if (rawPitch !== undefined && st.headPitch !== null) {
-    const n = cfg.headNod;
-    // 편안 모드: 눈을 뜬 채 고개만 기운 건(내비, 음료, 신호등) 천천히 알린다.
-    // 눈이 감겼거나(까닭 없는 감김) 눈이 안 보이면(선글라스) 예전 기준 그대로.
-    const lt =
-      st.eyesUnreadable || (st.eyesClosed && st.hardSince !== null) || (calm && st.headPitch >= calm.deepDeg) ? undefined : loose();
+    // 편안 모드: 눈을 뜬 채 고개만 기운 건(내비, 음료, 신호등, 물건 집기) 더 큰 각도부터 천천히, 큰 경보 없이 알린다.
+    // 눈이 감긴 채(까닭 없는 감김) 기울면 꼼꼼 기준 그대로. 푹 숙이면 deepAlarmMs, 눈이 안 보이면(선글라스) unreadableTiltAlarmMs에 큰 경보.
+    const lt = calm && !(st.eyesClosed && st.hardSince !== null) ? calm : undefined;
+    const n = lt ? { ...cfg.headNod, tiltDeg: lt.tiltDeg, tiltReleaseDeg: lt.tiltReleaseDeg, tiltNoticeMs: lt.tiltScreenMs } : cfg.headNod;
     // 판정은 흔들림을 걸러낸 값(최근 filterMs 중앙값)으로 한다.
     const delta = st.headPitch;
     // 걸러낸 값은 filterMs/2쯤 늦게 넘어가므로, 시간은 실제로 그 각도를 넘기 시작한 프레임부터 잰다 (경보가 늦어지지 않게)
-    const since = (th: number) => st.pitchHist.find((h) => Math.abs(h.d) >= th)?.t ?? t;
+    const since = (th: number) => st.pitchHist.find((h) => mag(h.d) >= th)?.t ?? t;
+    if (lt && st.headPitch >= lt.deepDeg) st.deepSince ??= since(lt.deepDeg);
+    else st.deepSince = null;
     // 고개를 들면 경보·주의 표시는 빨리 끈다: 실제 값이 releaseMs 넘게 계속 해제 각도 안이면 (걸러낸 값을 기다리지 않음).
     // 단, 시간 재기는 걸러낸 값이 해제 각도 안으로 들어올 때만 처음부터: 흔들림으로 잠깐 튄 값에 타이머가 리셋되지 않게.
     const quickDown = (th: number) => {
-      const lastHigh = [...st.pitchHist].reverse().find((h) => Math.abs(h.d) >= th);
+      const lastHigh = [...st.pitchHist].reverse().find((h) => mag(h.d) >= th);
       return lastHigh === undefined || t - lastHigh.t >= cfg.head.releaseMs;
     };
     // 크게 기울어짐: 12도 1초 → 큰 경보
@@ -461,7 +509,7 @@ export function step(
       if (st.nodSince !== null) {
         const dur = st.nodLastHigh - st.nodSince;
         // 편안 모드: 눈을 뜬 채 얕게 잠깐 숙였다 든 건(내비 흘끗) 꾸벅으로 세지 않는다. 눈이 감겼거나 푹 떨어졌을 때만
-        if (dur >= n.blipMinMs && dur < n.holdMs && (!loose() || st.nodEyesClosed)) {
+        if (dur >= n.blipMinMs && dur < n.holdMs && (!calm || st.nodEyesClosed)) {
           st.nodBlips = [...st.nodBlips, t];
           if (st.nodEyesClosed) weak();
         }
@@ -477,7 +525,11 @@ export function step(
       if (st.eyesClosed || (calm && rawPitch >= calm.deepDeg && delta >= calm.deepDeg)) st.nodEyesClosed = true;
       if (rawPitch >= n.deltaDeg) st.nodLastHigh = t;
       if (quickDown(n.releaseDeg)) st.nodAlarm = false;
-      else if (delta >= n.deltaDeg && t - st.nodSince >= (lt ? lt.tiltAlarmMs : n.holdMs)) st.nodAlarm = true;
+      else if (
+        delta >= n.deltaDeg &&
+        (lt ? st.deepSince !== null && t - st.deepSince >= lt.deepAlarmMs : t - st.nodSince >= n.holdMs)
+      )
+        st.nodAlarm = true;
       if (!st.recalSuggested && t - st.nodSince >= cfg.recalSuggestMs) {
         st.recalSuggested = true;
         ev.push({ type: 'RECAL_SUGGEST', t });
@@ -505,7 +557,10 @@ export function step(
           if (!st.tiltNoticed && !st.nodAlarm && !st.alarmOn) ev.push({ type: 'NOD_NOTICE', t });
           st.tiltNoticed = true;
         }
-        if (dur >= (st.eyesUnreadable ? cfg.eyesUnreadable.tiltAlarmMs : lt ? lt.tiltAlarmMs : n.tiltAlarmMs)) st.tiltAlarm = true;
+        const tiltAlarmMs = lt
+          ? st.eyesUnreadable ? lt.unreadableTiltAlarmMs : lt.tiltAlarmMs
+          : st.eyesUnreadable ? cfg.eyesUnreadable.tiltAlarmMs : n.tiltAlarmMs;
+        if (dur >= tiltAlarmMs) st.tiltAlarm = true;
       }
     }
   }
@@ -539,13 +594,13 @@ export function step(
       st.droopyRecoverSince = null;
       // 편안 모드: 웃거나 하품하거나 아래를 보느라 가늘어진 눈은 세지 않는다
       const explained =
-        loose() && (smiling || yawning || (s.lookDown !== undefined && s.lookDown >= cfg.glance.lookDown));
+        calm && (smiling || yawning || (s.lookDown !== undefined && s.lookDown >= cfg.glance.lookDown));
       if (s.ear < cal.openEAR * h.ratio && s.ear >= cal.openEAR * cfg.closeRatio && !explained) st.droopyMs += dt;
     }
     if (st.droopyMs >= h.holdMs && !st.eyeAlarm) {
-      if (!st.droopyNotice && loose()) weak(loose()?.minorWeight);
+      if (!st.droopyNotice && calm) weak(calm.minorWeight);
       // 편안 모드: 화면에만 표시하고 소리는 내지 않는다 (햇빛 찡그림에 6초마다 울리지 않게)
-      if (!loose() && (st.droopyNextAt === null || t >= st.droopyNextAt)) {
+      if (!calm && (st.droopyNextAt === null || t >= st.droopyNextAt)) {
         ev.push({ type: 'HALF_CLOSED_NOTICE', t });
         st.droopyNextAt = t + h.repeatMs;
       }
@@ -578,6 +633,13 @@ function droppedBeforeLoss(st: DetectorState, lastFaceAt: number, cfg: Config, l
   if (rs.length === 0) return false;
   // 옆을 보다가(차선 변경·좌회전) 얼굴을 놓친 건 고개가 떨어진 게 아니다. 오래 안 보이면 원래대로 안내·큰 경보.
   if (rs[rs.length - 1].turned) return false;
+  // 편안 모드: 얼굴이 화면 옆으로 빠져나간 것(차에서 내림, 옆으로 몸을 뺌)도 고개가 떨어진 게 아니다
+  const side = cfg.calm?.sideExit;
+  const xs = rs.map((r) => r.faceX).filter((x): x is number => x !== undefined);
+  if (side && xs.length > 0) {
+    const lastX = xs[xs.length - 1];
+    if (lastX <= side.edgeX || lastX >= 1 - side.edgeX || Math.max(...xs) - Math.min(...xs) >= side.moveX) return false;
+  }
   if (rs.some((r) => (longOnly ? r.closedLong : r.closed) || r.pitchDelta >= d.pitchDeg)) return true;
   // 걸러낸 각도가 아직 못 따라온 빠른 떨굼: 실제 각도가 놓치기 직전까지 pitchHoldMs 넘게 계속 기울어 있었으면.
   // (거치대가 털려 1~4프레임 튄 값은 여기 안 걸린다)
@@ -591,13 +653,14 @@ function droppedBeforeLoss(st: DetectorState, lastFaceAt: number, cfg: Config, l
 }
 
 export function statusOf(st: DetectorState, t: number, cfg: Config): Status {
+  if (st.away) return 'away';
   if (st.alarmOn) return 'alarm';
   if (st.dropNotice) return 'headdrop';
   if (st.faceNotice) return 'noface';
   // 편안 모드에서 까닭이 있는 감김(웃음, 내리깔기)은 작은 소리가 나는 시각부터 '주의'
   if (st.eyesClosed && st.closedSince !== null) {
     const dur = t - st.closedSince;
-    const lz = cfg.calm && !isWatching(st, t) ? cfg.calm : undefined;
+    const lz = cfg.calm ?? undefined;
     const hard = st.hardSince !== null ? t - st.hardSince : 0;
     if (lz ? hard >= cfg.softBeepMs || dur >= lz.softCautionMs : dur >= cfg.softBeepMs) return 'caution';
   }

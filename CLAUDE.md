@@ -59,11 +59,11 @@ public/models/face_landmarker.task
     faceFound: boolean;
     ear?: number;           // 양쪽 평균
     blink?: number;         // eyeBlinkLeft/Right 평균 (0~1)
-    pitchDeg?: number;      // 고개 앞뒤 각도. 판정은 보정값과의 차이 절대값이라 부호에 의존하지 않음
+    pitchDeg?: number;      // 고개 앞뒤 각도. 판정 안에서는 앞으로 숙임이 + (detector.headOf). 꼼꼼 모드는 절대값, 편안 모드는 앞으로 숙인 것만 봄
   };
   ```
 - `detector`는 **순수 상태 기계**: `step(state, sample, config) → { state, events }`. DOM, 오디오, 시계 호출 금지. 시간은 `sample.t`만 쓴다. 그래야 테스트에서 가짜 시간열로 검증할 수 있다.
-- 이벤트: `SOFT_BEEP`, `ALARM_START`(reason: `eyes` | `nod` | `face`), `ALARM_STOP`, `BREAK_SUGGEST`, `FACE_LOST_NOTICE`, `HEAD_DROP_NOTICE`, `FACE_BACK`, `WATCH_START`(소리 없음). 이벤트는 "소리를 낸다"는 뜻이고, 화면만 바꾸는 건 상태(`statusOf`)로 한다. 경보는 원인이 여러 개여도 하나로 합쳐서 켜고 끈다.
+- 이벤트: `SOFT_BEEP`, `ALARM_START`(reason: `eyes` | `nod` | `face`), `ALARM_STOP`, `BREAK_SUGGEST`, `FACE_LOST_NOTICE`, `HEAD_DROP_NOTICE`, `FACE_BACK`, `WATCH_START`(소리 없음), `AWAY`(자리 비움, 소리를 끔). 이벤트는 "소리를 낸다"는 뜻이고, 화면만 바꾸는 건 상태(`statusOf`)로 한다. 경보는 원인이 여러 개여도 하나로 합쳐서 켜고 끈다.
 
 ### EAR 계산
 MediaPipe 478점 기준 눈 6점:
@@ -85,7 +85,8 @@ MediaPipe 478점 기준 눈 6점:
 - 얼굴 없음 2초 → 안내, 3.5초 → 경보 (사람이 5초→3.5초로 정함).
 - 단, 얼굴을 놓치기 직전 1초 안에 눈 감김 / 고개 7도 이상 / 얼굴이 아래로 내려감이 있었으면 `HEAD_DROP_NOTICE`(0.5초, 작은 경보 반복, 화면 "고개가 떨어졌어요"). 큰 경보가 아니라 작은 경보로 하는 건 사람이 정한 것. 3.5초면 기존대로 큰 경보.
 - 얼굴 놓침 시간은 마지막으로 얼굴이 보인 프레임부터 잰다.
-- **편안 모드(기본, PRD 6.8)**: `cfg.calm`이 있으면 졸음 기미가 없는 동안 느슨한 기준(완전한 감김 1.3초 `calm.alarmMs`, 까닭 있는 감김 2.5초, 눈 뜬 채 기울어짐 5초, 얼굴만 안 보이면 큰 경보 없음 등)을 쓰고, 기미가 보이면 `WATCH_START` 후 3분간 위의 꼼꼼 기준. `detector.ts`의 `loose()`가 그 갈림이다. `makeConfig()`는 mode를 안 주면 꼼꼼(`calm: null`)이라 예전 테스트는 그대로 꼼꼼 기준을 검증하고, 편안 모드는 `tests/calm.test.ts`가 검증한다. 판정을 바꾸면 **두 모드 다** 돌린다.
+- **편안 모드(기본, PRD 6.8)**: `cfg.calm`이 있으면 느슨한 기준을 쓴다: 완전한 감김 1.3초(`calm.alarmMs`), 까닭 있는 감김 2.5초, 눈 뜬 채 앞으로 기운 고개는 15도부터 화면·6초에 띵 한 번·큰 경보 없음(20도 넘게 푹 숙이면 1.5초), 뒤로 젖힘은 고개 판정에서 뺌, 얼굴만 안 보이면 큰 경보 없음, 얼굴이 15초 넘게 안 보이면 자리 비움(`AWAY`, 모든 소리 끔). 졸음 기미가 보이면 `WATCH_START` 후 3분간 **완전한 감김만 1초로** 당긴다(`detector.ts`의 `loose()`가 그 갈림. 나머지는 `calm`으로 갈린다). 2026-12-28 사람 후기("쉬어가라 문구 뒤로 계속 울림", "내릴 때 계속 울림", "앞으로 고개 숙임이 너무 예민", "뒤로 젖히는 건 빼자")로 정한 것이라 다시 조이려면 사람에게 묻는다. `makeConfig()`는 mode를 안 주면 꼼꼼(`calm: null`)이라 예전 테스트는 그대로 꼼꼼 기준을 검증하고, 편안 모드는 `tests/calm.test.ts`, `tests/field.test.ts`(실사용 후기 재현), `tests/head-sign.test.ts`가 검증한다. 판정을 바꾸면 **두 모드 다** 돌린다.
+- 운전 중에 화면을 눌러야만 없어지는 안내는 만들지 않는다 (카드는 `cfg.cards` 시간 뒤 저절로 닫힘).
 - 정확한 숫자는 전부 `config.ts`. PRD 6장과 숫자가 다르면 안 된다.
 
 ## 작업 방식

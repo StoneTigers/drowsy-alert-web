@@ -63,7 +63,8 @@ export async function createLandmarker(): Promise<Landmarker> {
       const smile = sl !== undefined && sr !== undefined ? (sl + sr) / 2 : undefined;
       const jawOpen = score('jawOpen');
       const faceY = lm[1].y; // 코끝
-      return { t, faceFound: true, ear, earMin, earMax, blink, blinkMin, pitchDeg, rot, faceY, lookDown, smile, jawOpen };
+      const faceX = lm[1].x;
+      return { t, faceFound: true, ear, earMin, earMax, blink, blinkMin, pitchDeg, rot, faceY, faceX, lookDown, smile, jawOpen };
     },
   };
 }
