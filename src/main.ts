@@ -1,3 +1,4 @@
+import { reloadIfOutdated } from './version';
 import { breakChime, softBeep, startAlarm, startSoftRepeat, stopAlarm, stopSoftRepeat, testSound, unlockAudio } from './alerts';
 import { CALIBRATION_MESSAGE, computeCalibration } from './calibration';
 import { startCamera, stopCamera } from './camera';
@@ -261,4 +262,12 @@ document.addEventListener('visibilitychange', () => {
 
 $('debug').hidden = !debug.DEBUG;
 $('version').textContent = `버전 ${__BUILD__}`;
+
+// 예전 판이 떠 있으면 새 판으로 다시 연다. 시작 화면에서만: 살피는 중(운전 중)에는 절대 새로 열지 않는다.
+const refreshIfOld = () => void reloadIfOutdated(__BUILD__, () => phase);
+refreshIfOld();
+window.addEventListener('pageshow', refreshIfOld);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshIfOld();
+});
 showScreen('start');
