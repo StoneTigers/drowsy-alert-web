@@ -496,3 +496,32 @@ describe('고개를 뒤로 젖힘 (편안 모드에서는 고개 판정에서 �
     expect(sounds(r.types)).toEqual([]);
   });
 });
+
+// 2026-12-28: 얼굴 사진을 3D로 뒤로 젖혀(실제 5~40도) 실제 인식 모델에 넣어 잰 값.
+// 정면: 눈 열림 100%, blink 0.26, lookDown 0.16. 젖힐수록 눈 열림 84~92%, blink 0.29~0.44, lookDown 0.21~0.70, 고개각 -5~-28도.
+describe('눈 뜨고 뒤로 젖힘: 실제 모델로 잰 값으로도 울리지 않는다', () => {
+  const cal: Calibration = { ...CAL, baseBlink: 0.26 };
+  const measured = [
+    { pitchDeg: -4.9, ear: 0.92, blink: 0.29, lookDown: 0.21 },
+    { pitchDeg: -8.5, ear: 0.92, blink: 0.3, lookDown: 0.25 },
+    { pitchDeg: -11.6, ear: 0.84, blink: 0.33, lookDown: 0.34 },
+    { pitchDeg: -14.7, ear: 0.84, blink: 0.34, lookDown: 0.36 },
+    { pitchDeg: -18.4, ear: 0.87, blink: 0.36, lookDown: 0.52 },
+    { pitchDeg: -21.5, ear: 0.87, blink: 0.37, lookDown: 0.51 },
+    { pitchDeg: -25.6, ear: 0.92, blink: 0.41, lookDown: 0.64 },
+    { pitchDeg: -28.4, ear: 0.85, blink: 0.44, lookDown: 0.7 },
+  ];
+  for (const m of measured) {
+    it(`고개각 ${m.pitchDeg}도로 10초 → 소리 없음, 화면 정상`, () => {
+      const seg = open(10_000, { ...m, ear: OPEN * m.ear });
+      const r = play(line([open(3000, { blink: 0.26 }), seg, open(2000, { blink: 0.26 })]), calm, cal);
+      expect(r.types).toEqual([]);
+      expect(r.status.every((x) => x.s === 'normal')).toBe(true);
+    });
+  }
+  it('젖힌 채(-25도) 눈을 감으면 1.3초에 큰 경보', () => {
+    const r = play(line([open(3000), open(1000, { pitchDeg: -25.6, blink: 0.41 }), shut(2000, { pitchDeg: -25.6 }), open(2000)]), calm, cal);
+    expect(alarmAt(r.events)! - 5000).toBeGreaterThanOrEqual(1300);
+    expect(alarmAt(r.events)! - 5000).toBeLessThanOrEqual(1370);
+  });
+});

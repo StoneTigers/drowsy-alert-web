@@ -221,3 +221,28 @@ test('안내 카드(쉬어 가세요, 다시 보정)는 누르지 않아도 저�
   await expect(page.locator('#recal-card')).toBeHidden({ timeout: 4000 });
   await browser.close();
 });
+
+test('예전 판이 떠 있으면 시작 화면에서 한 번만 스스로 새로 열고, 살피는 중에는 새로 열지 않는다', async () => {
+  const browser = await launchWithVideo('open');
+  const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
+  let asked = 0;
+  await page.route('**/version.json*', (route) => {
+    asked++;
+    return route.fulfill({ json: { build: '다른 판' } });
+  });
+  let loads = 0;
+  page.on('load', () => loads++);
+  await page.goto('/?debug=1&calibMs=3000&mode=calm');
+  await expect.poll(() => loads, { timeout: 10_000 }).toBe(2); // 처음 열림 + 스스로 새로 열림 1번
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(2); // 같은 판으로 또 새로 열지 않는다
+  await page.getByRole('button', { name: '시작' }).click();
+  await expect.poll(async () => (await dbg(page)).phase, { timeout: 45_000 }).toBe('monitor');
+  await page.evaluate(() => sessionStorage.clear());
+  const before = asked;
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(2);
+  expect(asked).toBe(before); // 살피는 중에는 물어보지도 않는다
+  await browser.close();
+});
